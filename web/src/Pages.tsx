@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ALLERGENS, get, label, post, rupees, type Diet, type Dish, type Profile } from "./api";
-import { DishRow, Logo } from "./ui";
+import { DishCard, Logo } from "./ui";
 
 /** Where an MCP client's OAuth flow lands: who is asking, and do you agree? */
 export function Consent({ user, request }: { user: Profile; request: string }) {
@@ -46,7 +46,7 @@ export function GroupPage({ code }: { code: string }) {
     <main className="solo wide"><Logo />
       {group && (
         <div className="card">
-          <h2>{group.host} is ordering from {group.restaurant ?? "…"}</h2>
+          <h2>{group.host} is ordering. <em>{group.restaurant ?? ""}</em></h2>
           <p>Add what you'd like. {group.host} places the order when everyone is done.</p>
           <div className="pair">
             <label>Your name<input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} /></label>
@@ -61,7 +61,7 @@ export function GroupPage({ code }: { code: string }) {
             <li key={i.dish_id + i.added_by}>{i.quantity} × {i.name} <span className="meta">{i.added_by || group.host}</span>{i.added_by === name.trim() && name.trim() && <button className="link" onClick={() => change(i.dish_id, 0)}>Remove</button>}</li>
           ))}</ul>
           <h3>Menu</h3>
-          <ul className="dishes">{group.dishes.map((d) => <DishRow key={d.dish_id} dish={d} action={mine(d.dish_id) ? `Add (${mine(d.dish_id)})` : "Add"} onAct={() => change(d.dish_id, mine(d.dish_id) + 1)} />)}</ul>
+          <ul className="dishes many">{group.dishes.map((d) => <DishCard key={d.dish_id} dish={d} action={mine(d.dish_id) ? `Add (${mine(d.dish_id)})` : "Add"} onAct={() => change(d.dish_id, mine(d.dish_id) + 1)} />)}</ul>
         </div>
       )}
       {!group && error && <div className="card"><p className="error">{error}</p></div>}

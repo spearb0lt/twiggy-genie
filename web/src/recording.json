@@ -1,0 +1,316 @@
+[
+ {
+  "type": "policy",
+  "decision": "act",
+  "reason": "enough to act on; the preview will catch a wrong guess",
+  "limits": [
+   "at most ₹300 in total"
+  ]
+ },
+ {
+  "type": "tool_start",
+  "id": "t1",
+  "name": "search_restaurants",
+  "arguments": {
+   "min_spice": 3,
+   "max_price": 300,
+   "max_eta_minutes": 30,
+   "limit": 4
+  }
+ },
+ {
+  "type": "tool_end",
+  "id": "t1",
+  "name": "search_restaurants",
+  "ok": true,
+  "ms": 23,
+  "result": {
+   "city": "Bengaluru",
+   "restaurants": [
+    {
+     "restaurant_id": "R085",
+     "name": "Sweet Corner 85",
+     "cuisine": "South Indian",
+     "city": "Bengaluru",
+     "rating": 4.6,
+     "is_open": true,
+     "open_hours": "10:00-23:00",
+     "price_band": 3,
+     "travel_minutes": 11,
+     "description": "South Indian favourites in Bengaluru, cooked fresh.",
+     "description_redacted": false,
+     "dishes": [
+      {
+       "dish_id": "D2114",
+       "name": "Mysore Masala Dosa (Regular)",
+       "price": 272,
+       "eta_minutes": 23,
+       "spice_level": 4,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [],
+       "rating": 4.7
+      }
+     ]
+    },
+    {
+     "restaurant_id": "R109",
+     "name": "Urban Junction 109",
+     "cuisine": "Street Food",
+     "city": "Bengaluru",
+     "rating": 4.4,
+     "is_open": true,
+     "open_hours": "10:00-23:00",
+     "price_band": 1,
+     "travel_minutes": 8,
+     "description": "Street Food favourites in Bengaluru, cooked fresh.",
+     "description_redacted": false,
+     "dishes": [
+      {
+       "dish_id": "D2707",
+       "name": "Pani Puri (Regular)",
+       "price": 92,
+       "eta_minutes": 20,
+       "spice_level": 3,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "gluten"
+       ],
+       "rating": 4.0
+      },
+      {
+       "dish_id": "D2724",
+       "name": "Pav Bhaji (Regular)",
+       "price": 92,
+       "eta_minutes": 26,
+       "spice_level": 3,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "gluten",
+        "dairy"
+       ],
+       "rating": 4.0
+      },
+      {
+       "dish_id": "D2710",
+       "name": "Pav Bhaji (Special)",
+       "price": 138,
+       "eta_minutes": 26,
+       "spice_level": 3,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "gluten",
+        "dairy"
+       ],
+       "rating": 3.5
+      }
+     ]
+    },
+    {
+     "restaurant_id": "R025",
+     "name": "Dosa Co 25",
+     "cuisine": "North Indian",
+     "city": "Bengaluru",
+     "rating": 3.6,
+     "is_open": true,
+     "open_hours": "10:00-23:00",
+     "price_band": 3,
+     "travel_minutes": 10,
+     "description": "North Indian favourites in Bengaluru, cooked fresh.",
+     "description_redacted": false,
+     "dishes": [
+      {
+       "dish_id": "D0601",
+       "name": "Kadai Paneer",
+       "price": 272,
+       "eta_minutes": 30,
+       "spice_level": 4,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "dairy"
+       ],
+       "rating": 4.4
+      },
+      {
+       "dish_id": "D0604",
+       "name": "Kadai Paneer",
+       "price": 272,
+       "eta_minutes": 28,
+       "spice_level": 3,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "dairy"
+       ],
+       "rating": 3.9
+      },
+      {
+       "dish_id": "D0618",
+       "name": "Kadai Paneer (Regular)",
+       "price": 272,
+       "eta_minutes": 25,
+       "spice_level": 4,
+       "veg_type": "veg",
+       "jain_friendly": false,
+       "allergens": [
+        "dairy"
+       ],
+       "rating": 3.2
+      }
+     ]
+    }
+   ],
+   "total_matching_dishes": 7,
+   "exact_match": true,
+   "held_back_for_safety": {
+    "not suitable for a veg diet": 6,
+    "contains peanut": 6
+   },
+   "did_you_mean": [],
+   "closed": [],
+   "notes": []
+  }
+ },
+ {
+  "type": "tool_start",
+  "id": "t2",
+  "name": "add_to_cart",
+  "arguments": {
+   "dish_id": "D2114"
+  }
+ },
+ {
+  "type": "tool_end",
+  "id": "t2",
+  "name": "add_to_cart",
+  "ok": true,
+  "ms": 26,
+  "result": {
+   "restaurant_id": "R085",
+   "restaurant": "Sweet Corner 85",
+   "items": [
+    {
+     "dish_id": "D2114",
+     "name": "Mysore Masala Dosa (Regular)",
+     "quantity": 1,
+     "unit_price": 272,
+     "line_total": 272,
+     "spice_level": 4,
+     "veg_type": "veg",
+     "allergens": [],
+     "added_by": ""
+    }
+   ],
+   "total": 272,
+   "eta_minutes": 23,
+   "budget": 500,
+   "over_budget": false,
+   "avoiding_allergens": [
+    "peanut"
+   ],
+   "warnings": []
+  }
+ },
+ {
+  "type": "tool_start",
+  "id": "t3",
+  "name": "preview_order",
+  "arguments": {
+   "max_total": 300
+  }
+ },
+ {
+  "type": "tool_end",
+  "id": "t3",
+  "name": "preview_order",
+  "ok": true,
+  "ms": 19,
+  "result": {
+   "confirmation_id": "cnf_expired",
+   "expires_at": "2026-12-22T15:21:40.453057Z",
+   "cart": {
+    "restaurant_id": "R085",
+    "restaurant": "Sweet Corner 85",
+    "items": [
+     {
+      "dish_id": "D2114",
+      "name": "Mysore Masala Dosa (Regular)",
+      "quantity": 1,
+      "unit_price": 272,
+      "line_total": 272,
+      "spice_level": 4,
+      "veg_type": "veg",
+      "allergens": [],
+      "added_by": ""
+     }
+    ],
+    "total": 272,
+    "eta_minutes": 23,
+    "budget": 500,
+    "over_budget": false,
+    "avoiding_allergens": [
+     "peanut"
+    ],
+    "warnings": []
+   },
+   "deliver_to": "MG Road, Bengaluru",
+   "needs_second_confirmation": false
+  }
+ },
+ {
+  "type": "preview",
+  "preview": {
+   "confirmation_id": "cnf_expired",
+   "expires_at": "2026-12-22T15:21:40.453057Z",
+   "cart": {
+    "restaurant_id": "R085",
+    "restaurant": "Sweet Corner 85",
+    "items": [
+     {
+      "dish_id": "D2114",
+      "name": "Mysore Masala Dosa (Regular)",
+      "quantity": 1,
+      "unit_price": 272,
+      "line_total": 272,
+      "spice_level": 4,
+      "veg_type": "veg",
+      "allergens": [],
+      "added_by": ""
+     }
+    ],
+    "total": 272,
+    "eta_minutes": 23,
+    "budget": 500,
+    "over_budget": false,
+    "avoiding_allergens": [
+     "peanut"
+    ],
+    "warnings": []
+   },
+   "deliver_to": "MG Road, Bengaluru",
+   "needs_second_confirmation": false
+  }
+ },
+ {
+  "type": "text",
+  "delta": "1 × Mysore Masala Dosa (Regular) from **Sweet Corner 85**: ₹272, about 23 min to MG Road, Bengaluru. Shall I place the order?"
+ },
+ {
+  "type": "done",
+  "stats": {
+   "llm_calls": 1,
+   "tool_calls": 3,
+   "tokens_in": 1904,
+   "tokens_out": 107,
+   "cost_usd": 0.0007042900000000001,
+   "models": [
+    "groq:openai/gpt-oss-120b"
+   ],
+   "ms": 1031
+  }
+ }
+]

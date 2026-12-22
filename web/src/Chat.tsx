@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { Dish, GenieEvent, Order } from "./api";
+import type { Dish, GenieEvent, Order, Preview } from "./api";
 import { rupees } from "./api";
-import { DishRow, Words } from "./ui";
+import { photoForIdea } from "./photos";
+import { DishCard, Icon, Photo, Words } from "./ui";
 import { useMicrophone } from "./voice";
 
 export type Message = { role: "user" | "assistant" | "update"; content: string; events: GenieEvent[]; live?: boolean };
@@ -64,22 +65,38 @@ function Trace({ events, live }: { events: GenieEvent[]; live?: boolean }) {
   );
 }
 
-function Reply({ message, isLast, busy, send }: { message: Message; isLast: boolean; busy: boolean; send: (m: string) => void }) {
+/** The bill the user says yes to. Everything on it comes from the server, not from the model. */
+function Bill({ preview }: { preview: Preview }) {
+  const { cart, deliver_to } = preview;
+  return (
+    <div className="bill">
+      <div className="bill-photos">{cart.items.slice(0, 3).map((i) => <Photo key={i.dish_id + i.added_by} name={i.name} w={200} h={200} eager />)}</div>
+      <div className="bill-lines">
+        <b>{cart.restaurant}</b>
+        <ul>{cart.items.map((i) => <li key={i.dish_id + i.added_by}><span>{i.quantity} × {i.name}</span><span>{rupees(i.line_total)}</span></li>)}</ul>
+        <p><span>{deliver_to}, about {cart.eta_minutes} min</span><strong>{rupees(cart.total)}</strong></p>
+      </div>
+    </div>
+  );
+}
+
+export function Reply({ message, isLast, busy, send }: { message: Message; isLast: boolean; busy: boolean; send: (m: string) => void }) {
   const options = first(message.events, "options"), chips = first(message.events, "chips");
   const wantsYes = !first(message.events, "order") && Boolean(first(message.events, "preview") ?? first(message.events, "ask_confirm"));
-  const active = isLast && !busy;
+  const active = isLast && !busy, preview = first(message.events, "preview")?.preview;
   return (
     <article className="genie">
       <Trace events={message.events} live={message.live} />
       {message.content ? <Words text={message.content} /> : message.live && <p className="thinking" aria-label="Genie is thinking"><i /><i /><i /></p>}
+      {wantsYes && isLast && preview && <Bill preview={preview} />}
       {options && (
         <ul className="dishes">
-          {options.dishes.map((d: Dish) => <DishRow key={d.dish_id} dish={d} action="Pick" busy={!active} onAct={() => send(`${d.name} from ${d.restaurant}`)} />)}
+          {options.dishes.map((d: Dish) => <DishCard key={d.dish_id} dish={d} action="Pick" busy={!active} onAct={() => send(`${d.name} from ${d.restaurant}`)} />)}
         </ul>
       )}
       {active && wantsYes && (
         <div className="confirm">
-          <button className="btn" onClick={() => send("yes")}>Yes, place it</button>
+          <button className="btn" onClick={() => send("yes")}>Yes, place it<Icon name="arrow" /></button>
           <button className="btn quiet" onClick={() => send("no")}>Not now</button>
         </div>
       )}
@@ -97,7 +114,7 @@ export function Chat({ messages, busy, send, ideas, speaking, toggleSpeaking }: 
   const end = useRef<HTMLDivElement>(null);
   const mic = useMicrophone((text) => { setVoiceNote(""); send(text, true); }, setVoiceNote);
   const lastReply = messages.findLastIndex((m) => m.role === "assistant");
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [messages]);
 
   const submit = () => { if (draft.trim() && !busy) { send(draft.trim()); setDraft(""); } };
   return (
@@ -105,12 +122,14 @@ export function Chat({ messages, busy, send, ideas, speaking, toggleSpeaking }: 
       <div className="scroll" role="log" aria-live="polite">
         {messages.length === 0 && (
           <div className="hello">
-            <h1>{ideas ? `${ideas.headline}.` : "Hello."}<br />What shall we get you?</h1>
-            <div className="chips">{ideas?.prompts.map((p) => <button key={p} onClick={() => send(p)}>{p}</button>)}</div>
+            <h1>{ideas ? `${ideas.headline}.` : "Hello."} <em>What shall we get you?</em></h1>
+            <div className="ideas">{ideas?.prompts.slice(0, 4).map((p) => (
+              <button key={p} onClick={() => send(p)}><Photo name={photoForIdea(p)} w={260} h={260} eager /><span>{p}</span></button>
+            ))}</div>
           </div>
         )}
         {messages.map((m, i) => m.role === "user" ? <article key={i} className="you">{m.content}</article>
-          : m.role === "update" ? <p key={i} className="update">{m.content}</p>
+          : m.role === "update" ? <p key={i} className="update"><Icon name="check" />{m.content}</p>
           : <Reply key={i} message={m} isLast={i === lastReply} busy={busy} send={send} />)}
         <div ref={end} />
       </div>
@@ -118,16 +137,16 @@ export function Chat({ messages, busy, send, ideas, speaking, toggleSpeaking }: 
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <button type="button" className={`icon mic ${mic.recording ? "on" : ""}`} disabled={busy} aria-pressed={mic.recording}
           aria-label={mic.recording ? "Stop and send" : "Speak your order"} title={mic.recording ? "Stop and send" : "Speak your order"} onClick={mic.toggle}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15zm6-3.5a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.9V22h2v-2.6a8 8 0 0 0 7-7.9z" fill="currentColor" /></svg>
+          <Icon name="mic" />
         </button>
         <textarea rows={1} value={draft} maxLength={600} aria-label="Message Genie"
-          placeholder={mic.recording ? "Listening… tap the mic to send" : "Paneer tikka for two, under ₹600…"}
+          placeholder={mic.recording ? "Listening… tap the mic to send" : "What are you craving?"}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
         <button type="button" className={`icon ${speaking ? "on" : ""}`} aria-pressed={speaking} aria-label="Read replies aloud" title="Read replies aloud" onClick={toggleSpeaking}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9zm12.5 3a4 4 0 0 0-2-3.5v7a4 4 0 0 0 2-3.5zm-2-7.6v2.1a6 6 0 0 1 0 11v2.1a8 8 0 0 0 0-15.2z" fill="currentColor" /></svg>
+          <Icon name="sound" />
         </button>
-        <button className="btn" disabled={busy || !draft.trim()}>Send</button>
+        <button className="btn round" aria-label="Send" disabled={busy || !draft.trim()}><Icon name="arrow" /></button>
       </form>
     </section>
   );

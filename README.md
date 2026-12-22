@@ -5,9 +5,11 @@ Order food by saying what you feel like eating, from our web app or from any AI 
 
 **Live app:** https://twiggy-genie-sandy.vercel.app · **MCP server:** `https://twiggy-genie-sandy.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
+![The landing page: a craving box under the evening sky, with a recorded conversation playing below](docs/landing.jpg)
+
 ## Try it
 
-**In the browser.** Open the app and press *Start ordering*. No sign-up is needed. To see a saved profile, log in with
+**In the browser.** Type what you are craving and press *Find it*. No sign-up is needed. To see a saved profile, log in with
 
 | Email | Password | Profile |
 |---|---|---|
@@ -137,6 +139,8 @@ pytest -q && ruff check .
 | Bonus | Group orders by link | Done. Each friend's own diet and allergies are applied too |
 | Bonus | Time-of-day and weather suggestions | Done, weather from Open-Meteo |
 
+The sky in the app follows the time in India. Add `?sky=dawn`, `day`, `dusk` or `night` to the address to see another hour.
+
 **Not included:** payments, real riders, live menu changes.
 
 ## AI usage log
@@ -147,5 +151,11 @@ AI wrote a large part of this project, so here is where.
 |---|---|
 | Coding | Claude Code (Claude Opus) wrote most of the backend, frontend, tests and these documents from the hackathon brief |
 | Design choices | Proposed by Claude and settled by experiment: a throwaway Vercel deployment, model trials on free tiers, a study of the dataset's traps |
+| Interface | Claude designed and built it, using two websites the author picked as references |
 | Testing | Claude wrote and ran the tests and evals, and fixed what they found |
 | In the product | Genie uses hosted LLMs at run time: gpt-oss-120b and 20b, Qwen 3.8 27B, Gemini Flash-Lite, Nemotron, and Whisper for voice |
+
+## Credits
+
+Dish photos are from [Unsplash](https://unsplash.com/license) and load from its servers. They illustrate a dish and do not show a particular kitchen's food. Photographers are
+listed in the app's footer and in `web/src/photos.ts`. Fonts, all under the SIL Open Font License: Anek (Ek Type), Geist (Vercel) and Kalam (Indian Type Foundry).

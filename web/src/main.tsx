@@ -1,22 +1,27 @@
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/instrument-sans";
-import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource/ibm-plex-mono/600.css";
+import "@fontsource-variable/anek-latin/standard.css";
+import "@fontsource-variable/anek-devanagari";
+import "@fontsource-variable/anek-kannada";
+import "@fontsource-variable/anek-tamil";
+import "@fontsource-variable/anek-telugu";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource/kalam/latin-400.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, chat, get, label, post, type Cart, type CartItem, type GenieEvent, type Order, type Profile } from "./api";
 import { Chat, STATUS_WORDS, type Message } from "./Chat";
+import { Landing } from "./Landing";
 import { Consent, GroupPage } from "./Pages";
 import { Browse, Connect, Orders, Settings } from "./Panels";
+import { Sky, useSky } from "./Sky";
 import "./style.css";
 import { Ticket } from "./Ticket";
-import { Logo } from "./ui";
+import { Icon, Logo } from "./ui";
 import { speak } from "./voice";
-import { Welcome } from "./Welcome";
 
 type Panel = "browse" | "orders" | "settings" | "connect" | null;
 
-function Home({ user, onUser }: { user: Profile; onUser: (u: Profile) => void }) {
+function Home({ user, onUser, opening }: { user: Profile; onUser: (u: Profile) => void; opening?: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [cart, setCart] = useState<Cart | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -84,6 +89,10 @@ function Home({ user, onUser }: { user: Profile; onUser: (u: Profile) => void })
     if (speaking || spoken) speak(words);
   }, [follow, speaking]);
 
+  // A craving typed on the landing page becomes the first message.
+  const opened = useRef(false);
+  useEffect(() => { if (opening && !opened.current) { opened.current = true; send(opening); } }, [opening, send]);
+
   const change = (item: CartItem, quantity: number) =>
     post<Cart>("/cart/items", { dish_id: item.dish_id, quantity, mode: "set" }).then(setCart).catch((e) => setMessages((m) => [...m, { role: "update", content: e.message, events: [] }]));
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
@@ -98,15 +107,17 @@ function Home({ user, onUser }: { user: Profile; onUser: (u: Profile) => void })
           <span>{user.address_line}</span>
         </button>
         <nav>
-          <button onClick={() => setPanel("browse")}>Browse</button>
-          <button onClick={() => setPanel("orders")}>Orders</button>
-          <button onClick={() => setPanel("connect")}>Connect</button>
-          <button className="cart-toggle" aria-pressed={side} onClick={() => setSide(!side)}>{side ? "Chat" : `Cart${count ? ` (${count})` : ""}`}</button>
+          <button onClick={() => setPanel("browse")}><Icon name="search" />Browse</button>
+          <button onClick={() => setPanel("orders")}><Icon name="receipt" />Orders</button>
+          <button onClick={() => setPanel("connect")}><Icon name="plug" />Connect</button>
+          <button className="cart-toggle" aria-pressed={side} onClick={() => setSide(!side)}><Icon name={side ? "speech" : "bag"} />{side ? "Chat" : `Cart${count ? ` (${count})` : ""}`}</button>
         </nav>
       </header>
+      <main className="window">
       <Chat messages={messages} busy={busy} send={send} ideas={ideas} speaking={speaking} toggleSpeaking={() => { if (speaking) window.speechSynthesis?.cancel(); setSpeaking(!speaking); }} />
       <Ticket cart={cart} orders={orders} busy={busy} onChange={change} onReview={() => { setSide(false); send("show my cart"); }}
         onCancel={(o) => post<Order>(`/orders/${o.order_id}/cancel`).then((x) => setOrders((all) => all.map((y) => (y.order_id === x.order_id ? x : y)))).catch((e) => setMessages((m) => [...m, { role: "update", content: e.message, events: [] }]))} />
+      </main>
       {panel === "browse" && <Browse onClose={() => setPanel(null)} onCart={setCart} hasCart={cart?.restaurant_id ?? null} />}
       {panel === "orders" && <Orders onClose={() => setPanel(null)} />}
       {panel === "settings" && <Settings user={user} onClose={() => setPanel(null)} onUser={(u) => { onUser(u); refreshCart(); }} />}
@@ -116,14 +127,20 @@ function Home({ user, onUser }: { user: Profile; onUser: (u: Profile) => void })
 }
 
 function App() {
-  const [user, setUser] = useState<Profile | null | undefined>(undefined);
+  const [user, setUser] = useState<Profile | null | undefined>(undefined), [opening, setOpening] = useState<string>();
+  const sky = useSky();
   const group = location.pathname.match(/^\/g\/([\w-]+)$/)?.[1];
   const request = location.pathname === "/connect" ? new URLSearchParams(location.search).get("request") : null;
   useEffect(() => { if (!group) get<{ user: Profile }>("/me").then((r) => setUser(r.user)).catch(() => setUser(null)); }, [group]);
-  if (group) return <GroupPage code={group} />;
-  if (user === undefined) return <div className="loading"><Logo /></div>;
-  if (user === null) return <Welcome onUser={setUser} reason={request ? "Sign in to connect your assistant to Twiggy." : undefined} />;
-  return request ? <Consent user={user} request={request} /> : <Home user={user} onUser={setUser} />;
+  const enter = (u: Profile, craving?: string) => { setOpening(craving); setUser(u); scrollTo(0, 0); };
+  if (user === null && !group) return <Landing sky={sky} onUser={enter} reason={request ? "Sign in to connect your assistant to Twiggy." : undefined} />;
+  return (
+    <>
+      <Sky sky={sky} />
+      {group ? <GroupPage code={group} /> : !user ? <div className="loading"><Logo /></div>
+        : request ? <Consent user={user} request={request} /> : <Home user={user} onUser={setUser} opening={opening} />}
+    </>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
