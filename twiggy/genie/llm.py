@@ -135,7 +135,8 @@ async def complete(model: Model, messages: list[dict], tools: list[dict], on_tex
         async with _client.stream("POST", f"{base}/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"}) as r:
             if r.status_code != 200:
                 detail = (await r.aread())[:300].decode(errors="replace")
-                _rest(model, r.status_code, r.headers.get("retry-after"))
+                spent = "daily free allocation" in detail  # Cloudflare's quota for the day, sent without a retry-after
+                _rest(model, r.status_code, "1800" if spent else r.headers.get("retry-after"))
                 raise ModelUnavailable(f"{model.id}: HTTP {r.status_code} {detail}")
             async for line in r.aiter_lines():
                 if not line.startswith("data:") or line.endswith("[DONE]"):

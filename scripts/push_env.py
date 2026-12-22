@@ -1,4 +1,6 @@
-"""Copy the LLM keys from .env to the linked Vercel project:  python -m scripts.push_env [--dry-run]
+"""Copy the LLM keys from .env to the linked Vercel project:  python -m scripts.push_env [cloudflare ...] [--dry-run]
+
+Name one or more providers to copy only their keys.
 
 Values go to the Vercel CLI over stdin, so they never appear in the shell history or on screen.
 """
@@ -16,7 +18,11 @@ def main() -> None:
     values, vercel = dotenv_values(".env"), shutil.which("vercel")
     if not vercel:
         sys.exit("Install the Vercel CLI first: npm i -g vercel")
-    for name in NAMES:
+    wanted = [a.upper() for a in sys.argv[1:] if not a.startswith("--")]
+    names = [n for n in NAMES if not wanted or n.split("_")[0] in wanted]
+    if not names:
+        sys.exit(f"No key matches {' '.join(wanted)}. Known: {', '.join(NAMES)}")
+    for name in names:
         if not values.get(name):
             print(f"{name}: not in .env, skipped")
         elif "--dry-run" in sys.argv:
