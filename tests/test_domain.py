@@ -186,3 +186,23 @@ def test_tapping_a_card_finds_that_card():
 ])  # fmt: skip
 def test_claiming_to_have_added_something(text, claims):
     assert bool(policy.CLAIMS_TO_ADD.search(text)) == claims
+
+
+def test_hindi_script_reads_like_hinglish():
+    s = nlu.parse("मुझे पनीर बटर मसाला चाहिए")
+    assert s.terms == ["paneer", "butter", "masala"] and s.quantity is None
+    s = nlu.parse("कुछ तीखा खिलाओ, ३०० के अंदर, आधे घंटे में")
+    assert (s.min_spice, s.max_price, s.max_eta) == (3, 300, 30)
+    assert nlu.parse("दो मसाला डोसा").quantity == 2
+    assert nlu.parse("मेरा ऑर्डर कहाँ है").about_order
+
+
+@pytest.mark.parametrize("text", ["लेमन राइस, मूंगफली नहीं", "मुझे मूंगफली से एलर्जी है", "मूँगफली के बिना... बिना मूंगफली कुछ भी"])
+def test_an_allergy_in_hindi_script_is_enforced(text):
+    s = nlu.parse(text)
+    assert s.avoid == ["peanut"] and "peanut" not in s.terms
+
+
+@pytest.mark.parametrize("text", ["हाँ", "जी हाँ", "ठीक है", "कर दो"])
+def test_hindi_yes_survives_the_parser(text):
+    assert nlu.is_yes(text) and nlu.is_yes(nlu.parse(text).text)

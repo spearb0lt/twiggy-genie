@@ -1,4 +1,4 @@
-"""Deterministic reading of a request, in English and Hinglish.
+"""Deterministic reading of a request, in English, Hinglish and Hindi.
 
 Three users of this module:
   * Genie pins the constraints found here ("no peanuts", "under 300") and enforces them in
@@ -10,6 +10,7 @@ Three users of this module:
 import re
 from dataclasses import dataclass, field
 
+from .devanagari import to_hinglish
 from .guardrails import ALIAS_TO_ALLERGENS
 
 CUISINES = {
@@ -139,7 +140,7 @@ def _first(patterns: list[re.Pattern], text: str) -> int | None:
 
 
 def parse(message: str) -> Slots:
-    text = re.sub(r"\s+", " ", message.lower().replace(",000", "000").replace("’", "'")).strip()
+    text = re.sub(r"\s+", " ", to_hinglish(message.lower()).replace(",000", "000").replace("’", "'")).strip()
     s = Slots(text=text)
     s.max_price = _first(_PRICE, text)
     s.max_eta = _first(_ETA, text) or (30 if _HALF_HOUR.search(text) else 60 if _ONE_HOUR.search(text) else None)
