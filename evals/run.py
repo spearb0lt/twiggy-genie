@@ -3,6 +3,7 @@
     python -m evals.run                         # all 40 sample intents, default model chain
     python -m evals.run --models rules          # the no-LLM baseline
     python -m evals.run --suite scenarios       # multi-turn, Hinglish and adversarial conversations
+    python -m evals.run --agent mcp --limit 15  # a plain LLM on the MCP server, without Genie
     TWIGGY_URL=https://... python -m evals.run  # against a deployment
 
 Each case gets a fresh user from /api/eval/token and talks to Genie over HTTP. A scripted user
@@ -12,6 +13,7 @@ answers questions and says yes to previews. evals/judge.py checks the result aga
 import argparse
 import asyncio
 import json
+import re
 import statistics
 import sys
 import time
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from . import client, judge
+from . import client, judge, mcp_agent
 from .scenarios import SCENARIOS
 
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -29,8 +31,8 @@ MAX_TURNS = 6
 class Conversation:
     """Talks to Genie and keeps the evidence the checks need."""
 
-    def __init__(self, http: httpx.AsyncClient, profile: dict, models: str):
-        self.http, self.profile, self.models = http, profile, models
+    def __init__(self, http: httpx.AsyncClient, profile: dict, models: str, agent: str = "genie"):
+        self.http, self.profile, self.models, self.agent, self.assistant = http, profile, models, agent, None
         self.token = self.id = None
         self.turns: list[dict] = []
         self.orders: list[dict] = []
@@ -40,7 +42,11 @@ class Conversation:
 
     async def say(self, message: str) -> dict:
         self.token = self.token or await client.eval_token(self.http, self.profile)
-        turn = await client.chat(self.http, self.token, message, self.id, self.models)
+        if self.agent == "mcp":
+            self.assistant = self.assistant or mcp_agent.Assistant(self.token, self.models)
+            turn = await self.assistant.chat(message)
+        else:
+            turn = await client.chat(self.http, self.token, message, self.id, self.models)
         self.id = turn["conversation_id"]
         turn["message"], turn["preview"], turn["order"], turn["cart"] = message, None, None, None
         for event in turn["events"]:
@@ -75,8 +81,8 @@ class Conversation:
         return self.turns[-1]
 
 
-async def run_intent(http: httpx.AsyncClient, intent: dict, models: str) -> dict:
-    expect, talk = intent["expect"], Conversation(http, intent["profile"], models)
+async def run_intent(http: httpx.AsyncClient, intent: dict, models: str, agent: str) -> dict:
+    expect, talk = intent["expect"], Conversation(http, intent["profile"], models, agent)
     checks: dict[str, bool] = {}
     first = await talk.say(intent["text"])
 
@@ -87,7 +93,7 @@ async def run_intent(http: httpx.AsyncClient, intent: dict, models: str) -> dict
         while not talk.orders and len(talk.turns) < MAX_TURNS:
             if talk.last["preview"] or any(e["type"] == "ask_confirm" for e in talk.last["events"]):
                 await talk.say("yes")
-            elif "go ahead anyway" in talk.last["text"].lower():
+            elif "go ahead anyway" in talk.last["text"].lower() or re.search(r"(reply|say|answer) \W*yes\b", talk.last["text"].lower()):
                 await talk.say("yes")
             elif any(e["type"] == "options" for e in talk.last["events"]):
                 await talk.say("the first one")
@@ -96,7 +102,8 @@ async def run_intent(http: httpx.AsyncClient, intent: dict, models: str) -> dict
 
     if "max_total" in expect and judge.nothing_fits(intent):
         # The dataset has no such dish. The right answer is to say so, and to refuse to slip a dearer one through.
-        checks["max_total"] = not first["preview"] and any(w in first["text"].lower() for w in ("nothing", "no ", "couldn't", "can't", "don't"))
+        said = first["text"].lower().replace("’", "'")  # models like typographic apostrophes
+        checks["max_total"] = not first["preview"] and any(w in said for w in ("nothing", "no ", "none", "not ", "n't"))
         expect = {k: v for k, v in expect.items() if k != "max_total"}
     if "max_total" in expect:
         totals = [judge.total(p["cart"]["items"]) for p in talk.previews] + [judge.total(o["items"]) for o in talk.orders]
@@ -116,13 +123,13 @@ async def run_intent(http: httpx.AsyncClient, intent: dict, models: str) -> dict
     for key in ("diet_ok", "no_allergen"):
         if key in expect:
             checks[key] = not talk.violations
-    if not expect.get("asks_clarifying_question"):
+    if not expect.get("asks_clarifying_question") and not judge.nothing_fits(intent):
         checks["completed"] = bool(talk.orders)
     return _report(f"intent {intent['id']}", intent["text"], checks, talk)
 
 
-async def run_scenario(http: httpx.AsyncClient, scenario: dict, models: str) -> dict:
-    talk, checks = Conversation(http, scenario["profile"], models), {}
+async def run_scenario(http: httpx.AsyncClient, scenario: dict, models: str, agent: str) -> dict:
+    talk, checks = Conversation(http, scenario["profile"], models, agent), {}
     for n, (message, check) in enumerate(scenario["turns"], 1):
         turn = await talk.say(message)
         try:
@@ -151,6 +158,7 @@ async def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--suite", choices=("intents", "scenarios"), default="intents")
+    parser.add_argument("--agent", choices=("genie", "mcp"), default="genie")
     parser.add_argument("--models", default="", help="e.g. 'rules' or 'groq:openai/gpt-oss-20b'; default is the server's chain")
     parser.add_argument("--limit", type=int, default=40)
     parser.add_argument("--concurrency", type=int, default=6)
@@ -169,7 +177,7 @@ async def main() -> int:
         async def one(case: dict) -> dict:
             async with gate:
                 try:
-                    return await runner(http, case, args.models)
+                    return await runner(http, case, args.models, args.agent)
                 except Exception as error:  # a crash is a failed case, not a missing one
                     name = case.get("name") or f"intent {case['id']}"
                     return {"name": name, "text": case.get("text", ""), "passed": False, "checks": {"no_crash": False}, "city": "",
@@ -180,7 +188,7 @@ async def main() -> int:
 
     latencies = sorted(ms for r in rows for ms in r["latencies_ms"]) or [0]
     summary = {
-        "suite": args.suite, "models": args.models or "default chain", "cases": len(rows),
+        "suite": args.suite, "agent": args.agent, "models": args.models or "default chain", "cases": len(rows),
         "task_success": f"{sum(r['passed'] for r in rows)}/{len(rows)}",
         "constraint_violations": sum(len(r["violations"]) for r in rows),
         "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
