@@ -10,6 +10,7 @@ from ..domain.nlu import Slots
 _ADDITIVE = re.compile(r"\b(?:also|too|add|aur|bhi|extra|along with|as well|plus)\b")
 _YOU_PICK = re.compile(r"\b(?:you (?:pick|choose|decide)|your choice|surprise me)\b")
 _CHEAP = re.compile(r"\b(?:cheap|cheaper|cheapest|sasta|budget|affordable|less expensive)\b")
+_BROWSING = re.compile(r"\b(?:what|which|show|list|options?|menu|suggest|recommend|any|kya|kaun)\b|\?")
 _RELEASE = re.compile(r"\b(?:it'?s (?:ok|okay|fine)|no (?:limit|budget)|forget (?:the )?(?:budget|limit)|go (?:over|above)|koi baat nahi)\b")
 
 
@@ -125,3 +126,25 @@ def refuse_dish(dish_id: str, seen: dict[str, dict], cart: dict, pins: Pins) -> 
     if pins.diet and dish_id in seen and (reasons := violations(known, pins.diet, [])):
         return f"{known['name']} is {'; '.join(reasons)}, and the user asked for {pins.diet} food."
     return None
+
+
+def is_substitute(dish_id: str, slots: Slots, steps: list[tuple[str, dict, bool, dict]]) -> bool:
+    """They named a dish we cannot serve, and this is something else. Substitutes are offered, never added:
+    a model once answered "egg fried rice" for an egg allergy by putting crab masala in the cart."""
+    searches = [(args, result) for name, args, ok, result in steps if name == "search_restaurants" and ok]
+    if not slots.terms or not searches or searches[0][1]["exact_match"] or _YOU_PICK.search(slots.text):
+        return False
+    for args, result in searches[1:]:  # "naan and dal" fails as one search but works as two
+        words = args.get("query", "").lower().split()
+        asked_for = words and all(word in slots.text for word in words)
+        if asked_for and result["exact_match"] and any(d["dish_id"] == dish_id for r in result["restaurants"] for d in r["dishes"]):
+            return False
+    return True
+
+
+def is_needless_question(reply: str, slots: Slots, cart_empty: bool, steps: list[tuple[str, dict, bool, dict]]) -> bool:
+    """The policy said act, the dish was named and found, and the model still asked "which one?"."""
+    if "?" not in reply or not slots.terms or not cart_empty or _BROWSING.search(slots.text) or len(steps) != 1:
+        return False
+    name, _, ok, result = steps[0]
+    return name == "search_restaurants" and ok and result["exact_match"] and bool(result["restaurants"])

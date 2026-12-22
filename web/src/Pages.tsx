@@ -41,7 +41,7 @@ export function GroupPage({ code }: { code: string }) {
     localStorage.setItem("twiggy-friend", name);
     post<Group>(`/group/${code}/items`, { guest_name: name.trim(), dish_id, quantity, diet, allergens }).then((g) => { setGroup(g); setError(""); }).catch((e) => setError(e.message));
   };
-  const mine = (id: string) => group?.items.find((i) => i.dish_id === id && i.added_by === name.trim())?.quantity ?? 0;
+  const mine = (id: string) => !name.trim() ? 0 : group?.items.find((i) => i.dish_id === id && i.added_by === name.trim())?.quantity ?? 0;
   return (
     <main className="solo wide"><Logo />
       {group && (

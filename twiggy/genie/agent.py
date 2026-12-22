@@ -9,7 +9,7 @@ shows the preview, and is the only thing that can turn a "yes" into an order.
 import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from .. import db
@@ -138,11 +138,16 @@ async def _turn(profile: Profile, token: str, conversation_id: str, message: str
             else:
                 if slots.avoid:
                     await _drop_unsafe(client, profile, turn, emit)
-                await _act(client, profile, turn, history, message, models, emit)
+                only_an_allergy = slots.avoid and not (replace(slots, avoid=[]).has_preference or slots.is_change or slots.is_usual)
+                if only_an_allergy and turn.cart["items"] and not turn.dropped:
+                    await _say(emit, f"Noted, no {' or '.join(a.replace('_', ' ') for a in slots.avoid)}. Your cart is still fine.\n\n")
+                    await _preview_and_say(client, turn, emit)
+                else:
+                    await _act(client, profile, turn, history, message, models, emit)
     if turn.preview:
         state["pending"] = {"id": turn.preview["confirmation_id"], "over_budget": turn.preview["cart"]["over_budget"]}
     state["limit_refused"] = turn.refusal == "OVER_STATED_LIMIT"
-    state["offers"] = turn.offers if turn.offered else []
+    state["offers"] = turn.offers if turn.offered or not turn.steps else []  # cards stay up while we only talk
     state["swapping"] = turn.swapping if turn.offered else None
     if any(name == "place_order" and ok and r["status"] == "PLACED" for name, _, ok, r in turn.steps):
         pins = policy.Pins(avoid=pins.avoid)  # price and diet limits were for that order
@@ -166,6 +171,8 @@ async def _use_tool(client, turn: Turn, name: str, arguments: dict, emit: Emit, 
         dish_id = str(arguments.get("dish_id", "")).upper()
         if dish_id not in {u["dish_id"] for u in turn.usuals}:
             refusal = policy.refuse_dish(dish_id, turn.seen, turn.cart, turn.pins)
+            if not refusal and policy.is_substitute(dish_id, turn.slots, turn.steps):
+                refusal = "Not added: this is not the dish they asked for. Say why that one is not possible, name up to three of these, and ask."
     if refusal:
         ok, result = False, {"error": {"code": "BLOCKED_BY_GENIE", "message": refusal}}
     else:
@@ -283,6 +290,10 @@ async def _act(client, profile: Profile, turn: Turn, history: list[dict], messag
                 count_usage(reply)
                 use_rules, reply = True, rules.respond(turn)
                 await on_text(reply.text)
+            elif not turn.dropped and policy.is_needless_question(reply.text, turn.slots, not turn.cart["items"], turn.steps):
+                await start_over()
+                count_usage(reply)
+                use_rules, reply = True, rules.respond(turn)
         count_usage(reply)
 
         if reply.tool_calls:
@@ -313,6 +324,12 @@ async def _drop_unsafe(client, profile: Profile, turn: Turn, emit: Emit) -> None
             turn.preface += note
             await _say(emit, note)
             turn.dropped = True
+    # Write the allergy on the cart itself too, so it also guards what is added from the menu or by a friend.
+    mine = next((i for i in turn.cart["items"] if not i["added_by"]), None)
+    if mine and not set(turn.pins.avoid) <= set(turn.cart["avoiding_allergens"]):
+        await _use_tool(client, turn, "add_to_cart", {"dish_id": mine["dish_id"], "quantity": mine["quantity"], "mode": "set"}, emit)
+        turn.cart_changed = turn.dropped  # bookkeeping, not something the user asked for
+        turn.steps.pop()
 
 
 async def _open_with_search(client, turn: Turn, messages: list[dict], emit: Emit) -> None:
@@ -399,7 +416,8 @@ async def _offer(turn: Turn, text: str, emit: Emit) -> None:
     low, cards = text.lower(), []
     for name in sorted({d["name"] for d in turn.seen.values() if d["name"].lower() in low}, key=lambda n: low.find(n.lower())):
         same = [d for d in turn.seen.values() if d["name"] == name]
-        cards.append(next((d for d in same if d["restaurant"].lower() in low), same[-1]))
+        # The same dish is sold in many places: prefer the one whose price and restaurant the reply gives.
+        cards.append(max(same, key=lambda d: (str(d["price"]) in low, d["restaurant"].lower() in low)))
     turn.offers, turn.offered = (cards or searched)[:4], True
     if turn.slots.is_change and turn.cart["items"]:
         turn.swapping = rules.find_item(turn.cart["items"], turn.slots.terms)["dish_id"]

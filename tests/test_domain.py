@@ -70,14 +70,20 @@ def test_parser(text, expected):
     assert {k: getattr(slots, k) for k in expected} == expected
 
 
-@pytest.mark.parametrize("text", ["yes", "Yes, place it", "haan", "ok confirm", "haan kar do", "yes please!"])
+@pytest.mark.parametrize("text", ["yes", "Yes, place it", "haan", "ok confirm", "haan kar do", "yes please!", "please do it now", "ji haan", "हाँ", "हां जी", "theek hai bhai"])
 def test_yes(text):
     assert nlu.is_yes(text)
 
 
-@pytest.mark.parametrize("text", ["yes but make it two", "yes to the dosa, no to the rest", "no", "make it two", "is it spicy?", ""])
+@pytest.mark.parametrize("text", ["yes but make it two", "yes to the dosa, no to the rest", "no", "make it two", "is it spicy?", "",
+                                  "haha", "now", "it", "both", "please", "thanks", "yesterday", "ok no", "नहीं"])  # fmt: skip
 def test_not_a_yes(text):
     assert not nlu.is_yes(text)
+
+
+@pytest.mark.parametrize("text", ["no", "nahi yaar", "no thanks", "don't place it", "please cancel that", "नहीं"])
+def test_no(text):
+    assert nlu.is_no(text) and not nlu.is_yes(text)
 
 
 def ask(text, **context):
@@ -110,3 +116,25 @@ def test_invented_dishes_are_caught():
     known = [{"name": "Masala Dosa (Large)"}]
     assert invented_dishes("Try Masala Dosa or Gulab Jamun", "dessert", known) == ["gulab jamun"]
     assert invented_dishes("Sorry, no rasmalai today. Masala Dosa?", "rasmalai please", known) == []
+
+
+def search_step(query, exact, *dish_ids):
+    return ("search_restaurants", {"query": query}, True, {"exact_match": exact, "restaurants": [{"dishes": [{"dish_id": d} for d in dish_ids]}]})
+
+
+def test_a_substitute_is_offered_not_added():
+    wish = nlu.parse("egg fried rice please")
+    steps = [search_step("egg fried rice", False), search_step("", True, "D1")]
+    assert policy.is_substitute("D1", wish, steps)
+    assert policy.is_substitute("D2", wish, [*steps, search_step("crab masala", True, "D2")])  # its own idea, not theirs
+    assert not policy.is_substitute("D1", nlu.parse("egg fried rice, or you pick"), steps)
+    both = nlu.parse("dal makhani and jeera rice")
+    assert not policy.is_substitute("D3", both, [search_step("dal makhani jeera rice", False), search_step("jeera rice", True, "D3")])
+    assert not policy.is_substitute("D1", nlu.parse("masala dosa"), [search_step("masala dosa", True, "D1")])
+
+
+def test_a_model_may_not_ask_what_the_policy_already_settled():
+    found = [search_step("masala dosa", True, "D1")]
+    assert policy.is_needless_question("Which one would you like?", nlu.parse("masala dosa please"), True, found)
+    assert not policy.is_needless_question("Which one?", nlu.parse("what masala dosas are there"), True, found)
+    assert not policy.is_needless_question("Which one?", nlu.parse("something spicy"), True, found)

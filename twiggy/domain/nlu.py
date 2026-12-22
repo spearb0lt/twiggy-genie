@@ -81,15 +81,16 @@ _VAGUE = re.compile(
 )
 _ABOUT_ORDER = re.compile(r"\b(?:track|cancel|status|where(?:'s| is)|kahan|how long|when will|reached|delivered)\b")
 _MEAL = re.compile(r"\b(?:breakfast|lunch|dinner|meal|snack|nashta|thali)\b")
-_YES = re.compile(
-    r"^(?:(?:ok(?:ay)?|yes|yep|yeah|yup|ya|haan?|han|ji|ha|sure|confirm(?:ed)?|go ahead|do it|place (?:it|the order|order)|"
-    r"order (?:it|kar do|karo|kardo)|kar do|kardo|theek hai|thik hai|done|perfect|great|please|pls|sounds good|"
-    r"looks good|absolutely|proceed|i confirm|yes please|bilkul|now|both|it)[\s,.!]*)+$"
+_END = r"(?=[\s,.!।]|$)[\s,.!।]*"  # whole words only, or "haha" would read as "ha ha" and place an order
+_YES_WORD = (
+    r"(?:ok(?:ay)?|yes|yep|yeah|yup|ya|haan?|han|ji|ha|sure|confirm(?:ed)?|go ahead|do it|place (?:it|the order|order)|"
+    r"order (?:it|kar do|karo|kardo)|kar do|kardo|theek hai|thik hai|perfect|great|sounds good|looks good|absolutely|"
+    r"proceed|i confirm|bilkul|हाँ|हां|जी|ठीक है|कर दो|बिल्कुल)"
 )
-_NO = re.compile(
-    r"^(?:(?:no+|nope|nah|nahi|nahin|mat karo|cancel|stop|don'?t|not now|leave it|rehne do|thanks|thank you|it|that|"
-    r"please|order|place|bhai|yaar)[\s,.!]*)+$"
-)
+_FILLER = r"(?:please|pls|now|both|it|done|thanks|thank you|bhai|yaar)"  # fine next to a yes, but not a yes
+_YES = re.compile(rf"^(?:{_FILLER}{_END})*{_YES_WORD}{_END}(?:(?:{_YES_WORD}|{_FILLER}){_END})*$")
+_NO_WORD = r"(?:no+|nope|nah|nahi|nahin|mat karo|cancel|stop|don'?t|not now|leave it|rehne do|नहीं|नही|मत करो|रहने दो)"
+_NO = re.compile(rf"^(?:(?:{_FILLER}|order|place|that){_END})*{_NO_WORD}{_END}(?:(?:{_NO_WORD}|{_FILLER}|order|place|that){_END})*$")
 # Every restaurant in the catalogue is named like "Dosa Point 7".
 _RESTAURANT = re.compile(
     r"\b([a-z]+ (?:cafe|co|corner|darbar|express|house|hub|junction|kitchen|point)(?: \d{1,3})?)\b"

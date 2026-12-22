@@ -89,7 +89,9 @@ class Preview(BaseModel):
     expires_at: datetime
     cart: Cart
     deliver_to: str
-    needs_second_confirmation: bool = Field(description="True above Rs 2,000: place_order will ask you to confirm once more")
+    needs_second_confirmation: bool = Field(
+        description="True above Rs 2,000. Once the user says yes, call place_order as usual: it returns a new id, and then you ask again"
+    )
 
 
 class OrderItem(BaseModel):

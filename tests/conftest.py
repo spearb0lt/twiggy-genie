@@ -23,6 +23,7 @@ from twiggy.config import settings  # noqa: E402
 async def running_app():
     connection = await asyncpg.connect(settings().database_url)
     await db.create_schema_and_seed(connection)
+    await connection.execute("DELETE FROM rate_limits WHERE bucket LIKE '%:127.0.0.1%'")  # repeated runs must not lock us out
     await connection.close()
     # The MCP session manager must be entered and left in the same task, so drive the lifespan from one.
     import asyncio

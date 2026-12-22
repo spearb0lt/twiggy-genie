@@ -58,7 +58,7 @@ async def view_group(code: str) -> dict:
     items = [{k: i[k] for k in ("dish_id", "name", "quantity", "added_by", "unit_price")} for i in cart["items"]]
     # The host's address, budget and profile stay private; friends see the menu and the shared items.
     return {
-        "host": host.name, "restaurant": cart["restaurant"], "items": items, "total": cart["total"],
+        "host": "Your friend" if host.name == "Guest" else host.name, "restaurant": cart["restaurant"], "items": items, "total": cart["total"],
         "dishes": menu["dishes"] if menu else [],
     }  # fmt: skip
 

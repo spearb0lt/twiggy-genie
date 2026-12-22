@@ -132,6 +132,16 @@ async def test_genie_orders_only_after_yes(new_user):
     assert "Order placed" not in text
 
 
+async def test_genie_records_a_late_allergy_on_the_cart(new_user):
+    user = await new_user("veg")
+    conversation, _, _ = await say(user, "masala dosa")
+    _, text, _ = await say(user, "I am allergic to peanuts", conversation)
+    cart = (await user.api.get("/api/cart", headers=user.headers)).json()
+    assert "peanut" in cart["avoiding_allergens"]
+    assert [i["quantity"] for i in cart["items"]] == [1]  # noted, not taken as a request for more food
+    assert "Shall I place the order?" in text  # the old preview is void, so it shows a new one
+
+
 async def test_live_tracking_stream(new_user):
     user = await new_user()
     await user.mcp("add_to_cart", dish_id="D0001")

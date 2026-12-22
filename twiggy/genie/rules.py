@@ -77,9 +77,10 @@ def certain(turn) -> Reply | None:
 
 
 def _chosen_offer(turn) -> dict | None:
-    """"The first one", "yes", "you pick", or the exact name of a dish on one of the cards just shown."""
+    """"The first one", "yes", "you pick", "make it two", or the exact name of a dish on one of the cards just shown."""
     text = turn.slots.text
-    if turn.offers and (is_yes(text) or _YOU_PICK.search(text)):
+    make_it_two = turn.slots.is_change and turn.slots.quantity and not turn.cart["items"] and _ONLY_QUANTITY.match(text)
+    if turn.offers and (is_yes(text) or _YOU_PICK.search(text) or make_it_two):
         return turn.offers[0]
     if (m := _ORDINAL.search(text)) and int(_ORDINALS.index(m.group(1)) / 2) < len(turn.offers):
         return turn.offers[int(_ORDINALS.index(m.group(1)) / 2)]

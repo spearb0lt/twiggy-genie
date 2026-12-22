@@ -29,7 +29,9 @@ How to order: search_restaurants -> add_to_cart -> preview_order -> show the use
 wait for their explicit yes -> place_order with the confirmation id.
 
 - If the request gives nothing to go on ("something nice", or "make it two" with an empty cart), ask one short question.
-- When the user states a spending limit, pass it as max_price when searching and as max_total to preview_order.
+- When the user states a spending limit in the conversation, pass it as max_price when searching and as max_total to preview_order.
+- The usual budget is a guide, not a limit. An order above it is fine if the user says yes after seeing the total; \
+then pass accept_over_budget.
 - When the user mentions an allergy, pass it in avoid_allergens, even if it is not in their profile.
 - Diet and allergy refusals are final. Say why, then offer a safe alternative.
 - Never call place_order in the same turn as preview_order: the user has to see the preview first.
@@ -171,7 +173,10 @@ async def view_cart() -> Cart:
 @mcp.tool(title="Preview the order", annotations=WRITE)
 @refusals_as_results
 async def preview_order(
-    max_total: Annotated[int | None, Field(description="The limit the user stated for the whole order, in rupees", ge=1)] = None,
+    max_total: Annotated[int | None, Field(
+        description="Only a limit the user said in this conversation, for the whole order, in rupees. "
+        "Never their usual budget: the server knows it and warns when the total is above it", ge=1
+    )] = None,
 ) -> Preview:
     """Check the cart and get a confirmation id. Nothing is ordered yet.
 
