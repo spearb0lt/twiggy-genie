@@ -1,0 +1,7 @@
+fastapi>=0.168,<1
+mcp>=2.4,<3
+asyncpg>=0.32,<1
+httpx>=0.29,<1
+argon2-cffi>=25.1,<26
+pydantic-settings>=2.6,<3
+python-multipart>=0.0.20
