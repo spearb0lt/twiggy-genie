@@ -1,15 +1,24 @@
 """Ideas for right now, from the clock, the weather and past orders. Every idea is just a message
 the user could have typed, so it goes through the same agent and the same guardrails."""
 
+import re
 import time
 from datetime import datetime
 
 import httpx
 
+from .. import db
 from ..domain.places import IST, default_area
 from . import orders
 from .users import Profile
 
+# No city has every cuisine, so an idea is only offered where someone cooks it.
+_NEEDS = [
+    (re.compile(r"idli|dosa", re.I), "South Indian"), (re.compile("biryani", re.I), "Biryani"), (re.compile("puri|street", re.I), "Street Food"),
+    (re.compile("dal|paneer", re.I), "North Indian"), (re.compile("noodles", re.I), "Chinese"), (re.compile("dessert|meetha", re.I), "Desserts"),
+    (re.compile("healthy", re.I), "Healthy"),
+]  # fmt: skip
+_ANYWHERE = ["Kuch teekha khilao", "Something quick in 30 minutes", "Something light", "Anything good under ₹300"]
 _weather: dict[str, tuple[float, dict | None]] = {}  # city -> (fetched at, reading)
 
 
@@ -34,7 +43,7 @@ async def current_weather(city: str) -> dict | None:
     return reading
 
 
-def ideas(hour: int, weather: dict | None, diet: str) -> tuple[str, list[str]]:
+def ideas(hour: int, weather: dict | None, diet: str, cuisines: set[str]) -> tuple[str, list[str]]:
     """Pure function: (headline, prompts)."""
     if 5 <= hour < 11:
         headline, prompts = "Good morning", ["Idli sambar", "Masala dosa for two", "Something healthy", "Something quick in 30 minutes"]
@@ -43,7 +52,7 @@ def ideas(hour: int, weather: dict | None, diet: str) -> tuple[str, list[str]]:
     elif hour < 19:
         headline, prompts = "Evening snack time", ["Pani puri", "Street food under ₹200", "Kuch meetha khilao", "Something quick in 30 minutes"]
     elif hour < 23:
-        headline, prompts = "Dinner time", ["Something spicy for dinner", "Dal makhani and jeera rice", "Paneer under ₹400", "Noodles, quickly"]
+        headline, prompts = "Dinner time", ["Something spicy for dinner", "Dal makhani", "Paneer under ₹400", "Noodles, quickly"]
     else:
         headline, prompts = "Late night cravings", ["A dessert under ₹200", "Something quick in 30 minutes", "Kuch teekha khilao", "Noodles, quickly"]
     if weather and weather["raining"]:
@@ -57,12 +66,15 @@ def ideas(hour: int, weather: dict | None, diet: str) -> tuple[str, list[str]]:
         prompts.insert(0, "Something warm and spicy")
     if diet == "nonveg":
         prompts.insert(1, "Chicken biryani for two")
-    return headline, prompts[:4]
+    cooked = [p for p in prompts if all(cuisine in cuisines for pattern, cuisine in _NEEDS if pattern.search(p))]
+    return headline, list(dict.fromkeys([*cooked, *_ANYWHERE]))[:4]
 
 
 async def for_user(profile: Profile) -> dict:
     weather = await current_weather(profile.city)
-    headline, prompts = ideas(datetime.now(IST).hour, weather, profile.diet)
+    async with db.connect() as c:
+        rows = await c.fetch("SELECT DISTINCT cuisine FROM restaurants WHERE city = $1 AND is_open", profile.city)
+    headline, prompts = ideas(datetime.now(IST).hour, weather, profile.diet, {r["cuisine"] for r in rows})
     if usual := await orders.usuals(profile, 1):
         prompts.insert(0, f"My usual from {usual[0]['restaurant']}")
     return {"headline": headline, "weather": weather, "prompts": prompts[:5]}

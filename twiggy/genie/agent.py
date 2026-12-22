@@ -104,13 +104,15 @@ async def _turn(profile: Profile, token: str, conversation_id: str, message: str
     cart = await carts.view(profile)
     slots = nlu.parse(message)
     pins = policy.Pins(**state.get("pins", {}))
+    offers = state.get("offers", [])
     pins.update(
-        slots, just_asked=state.get("asked", False), has_offers=bool(state.get("offers")), limit_refused=state.get("limit_refused", False)
-    )
+        slots, just_asked=state.get("asked", False), has_offers=bool(offers), limit_refused=state.get("limit_refused", False),
+        picked=any(o["name"].lower() in slots.text for o in offers),
+    )  # fmt: skip
     recent = await orders.history(profile, 1)
     turn = Turn(
         slots=slots, pins=pins, cart=cart, usuals=await orders.usuals(profile), last_order=recent[0] if recent else None,
-        seen={d["dish_id"]: d for d in state.get("seen", [])}, offers=state.get("offers", []),
+        seen={d["dish_id"]: d for d in state.get("seen", [])}, offers=offers,
         swapping=state.get("swapping"),
     )  # fmt: skip
     avoiding = [*profile.allergens, *pins.avoid]  # an allergy mentioned just now also rules out dishes shown before
@@ -283,6 +285,8 @@ async def _act(client, profile: Profile, turn: Turn, history: list[dict], messag
             problem = grounding.invented_dishes(reply.text, message, [*turn.seen.values(), *turn.cart["items"], *turn.usuals])
             if turn.slots.is_change and turn.cart["items"] and not turn.steps:
                 problem = ["a change it never made"]  # "Updated to 3!" without a single tool call
+            if policy.CLAIMS_TO_ADD.search(reply.text) and not turn.cart_changed:
+                problem = ["an addition it never made"]
             if problem:
                 llm.log.warning("%s invented %s; answering by rule", reply.model.id, problem)
                 turn.stats["ungrounded"] = turn.stats.get("ungrounded", 0) + 1
@@ -320,7 +324,7 @@ async def _drop_unsafe(client, profile: Profile, turn: Turn, emit: Emit) -> None
     for item in turn.cart["items"]:
         if reasons := violations(item, profile.diet, turn.pins.avoid):
             await _use_tool(client, turn, "add_to_cart", {"dish_id": item["dish_id"], "quantity": 0, "mode": "set"}, emit)
-            note = f"I took {item['name']} out of your cart because it {' and '.join(reasons)}.\n\n"
+            note = f"I took {item['name']} out of your cart because it {' and '.join(rules.because(reasons))}.\n\n"
             turn.preface += note
             await _say(emit, note)
             turn.dropped = True

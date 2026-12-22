@@ -1,6 +1,7 @@
 """Pure rules: no database, no network."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from twiggy.domain.guardrails import normalise_allergens, violations
 from twiggy.domain.untrusted import clean_description
 from twiggy.genie import policy, rules
 from twiggy.genie.grounding import invented_dishes
+from twiggy.services import suggestions
 
 
 def dish(name="Dal", veg_type="veg", jain=False, allergens=()):
@@ -148,3 +150,39 @@ def test_rules_search_wider_when_a_model_stopped_after_narrow_searches():
     assert rules.respond(turn).tool_calls[0].arguments == {"sort_by": "best"}
     turn.steps = [*narrow, ("search_restaurants", {"query": "jain", "sort_by": "best"}, True, nothing)]
     assert "contains peanut" in rules.respond(turn).text  # searched everything: say so, do not loop
+
+
+def test_picking_a_card_keeps_the_quantity_and_the_limit():
+    pins = policy.Pins()
+    pins.update(nlu.parse("paneer biryani for two under 700"), just_asked=False, has_offers=False, limit_refused=False)
+    pins.update(nlu.parse("Kadai Paneer from Dosa Co 25"), just_asked=False, has_offers=True, limit_refused=False, picked=True)
+    assert (pins.quantity, pins.max_total) == (2, 700)
+    pins.update(nlu.parse("veg momos"), just_asked=False, has_offers=True, limit_refused=False)
+    assert pins.max_total is None  # a different dish is a new request
+
+
+@pytest.mark.parametrize("hour", [8, 13, 17, 21, 2])
+def test_ideas_only_name_what_the_city_cooks(hour):
+    _, prompts = suggestions.ideas(hour, None, "nonveg", {"Healthy", "Seafood"})
+    assert len(prompts) == 4 and not any(re.search("idli|dosa|biryani|puri|street|dal|paneer|noodle|dessert|meetha", p, re.I) for p in prompts)
+
+
+def test_tapping_a_card_finds_that_card():
+    offers = [
+        {"dish_id": "D1", "name": "Masala Dosa", "restaurant": "Sweet Corner 85"},
+        {"dish_id": "D2", "name": "Masala Dosa (Large)", "restaurant": "Sweet Corner 85"},
+        {"dish_id": "D3", "name": "Masala Dosa", "restaurant": "Chaat Hub 1"},
+    ]
+    for offer in offers:
+        turn = SimpleNamespace(slots=nlu.parse(f"{offer['name']} from {offer['restaurant']}"), offers=offers, cart={"items": []})
+        assert rules._chosen_offer(turn) is offer
+    turn = SimpleNamespace(slots=nlu.parse("masala dosa"), offers=[offers[0], offers[2]], cart={"items": []})
+    assert rules._chosen_offer(turn) is None  # sold in two places, so do not guess
+
+
+@pytest.mark.parametrize(("text", "claims"), [
+    ("Fastest is Veg Hakka Noodles. Adding it now.", True), ("I've added two dosas.", True),
+    ("Nothing was added yet. Shall I add one?", False), ("Let me know and I'll add it.", False),
+])  # fmt: skip
+def test_claiming_to_have_added_something(text, claims):
+    assert bool(policy.CLAIMS_TO_ADD.search(text)) == claims

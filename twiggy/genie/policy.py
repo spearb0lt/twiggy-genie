@@ -11,6 +11,7 @@ _ADDITIVE = re.compile(r"\b(?:also|too|add|aur|bhi|extra|along with|as well|plus
 _YOU_PICK = re.compile(r"\b(?:you (?:pick|choose|decide)|your choice|surprise me)\b")
 _CHEAP = re.compile(r"\b(?:cheap|cheaper|cheapest|sasta|budget|affordable|less expensive)\b")
 _BROWSING = re.compile(r"\b(?:what|which|show|list|options?|menu|suggest|recommend|any|kya|kaun)\b|\?")
+CLAIMS_TO_ADD = re.compile(r"\b(?:adding (?:it|that|this|them|one)\b|(?:i've|i have|i just|been|now) added)\b", re.I)
 _RELEASE = re.compile(r"\b(?:it'?s (?:ok|okay|fine)|no (?:limit|budget)|forget (?:the )?(?:budget|limit)|go (?:over|above)|koi baat nahi)\b")
 
 
@@ -23,9 +24,10 @@ class Pins:
     diet: str | None = None  # stricter than the profile, for this request only
     quantity: int | None = None
 
-    def update(self, s: Slots, *, just_asked: bool, has_offers: bool, limit_refused: bool) -> None:
+    def update(self, s: Slots, *, just_asked: bool, has_offers: bool, limit_refused: bool, picked: bool = False) -> None:
         self.avoid = sorted({*self.avoid, *s.avoid})  # allergies only ever accumulate
-        continues = just_asked or s.is_change or bool(_ADDITIVE.search(s.text)) or not s.has_preference
+        # Picking a card repeats the dish name, but it is still the same request, with the same limits.
+        continues = just_asked or picked or s.is_change or bool(_ADDITIVE.search(s.text)) or not s.has_preference
         if not continues:  # a fresh request: the last one's price and diet limits no longer apply
             self.max_total = self.diet = self.quantity = None
         if s.max_price:

@@ -159,3 +159,4 @@ async def test_web_files_cannot_escape(api):
 async def test_kitchen_counts_are_public(api):
     counts = (await api.get("/api/kitchens")).json()
     assert len(counts) == 6 and all(c["total"] == 20 and 0 < c["open"] <= 20 for c in counts.values())
+    assert "Biryani" in counts["Mumbai"]["cuisines"] and "Biryani" not in counts["Bengaluru"]["cuisines"]

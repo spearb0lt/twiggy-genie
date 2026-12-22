@@ -93,11 +93,14 @@ async def places() -> dict:
 
 
 @router.get("/kitchens")
-async def kitchens() -> dict[str, dict[str, int]]:
-    """How many kitchens each city has, and how many are open. Public: the landing page shows it."""
+async def kitchens() -> dict[str, dict]:
+    """How many kitchens each city has, how many are open, and what they cook. Public: the landing page shows it."""
     async with db.connect() as c:
-        rows = await c.fetch("SELECT city, count(*) AS total, count(*) FILTER (WHERE is_open) AS open FROM restaurants GROUP BY city")
-    return {r["city"]: {"open": r["open"], "total": r["total"]} for r in rows}
+        rows = await c.fetch(
+            "SELECT city, count(*) AS total, count(*) FILTER (WHERE is_open) AS open, "
+            "array_agg(DISTINCT cuisine) FILTER (WHERE is_open) AS cuisines FROM restaurants GROUP BY city"
+        )
+    return {r["city"]: {"open": r["open"], "total": r["total"], "cuisines": r["cuisines"]} for r in rows}
 
 
 @router.post("/me/mcp-token", status_code=201)

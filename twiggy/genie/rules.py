@@ -85,6 +85,9 @@ def _chosen_offer(turn) -> dict | None:
     if (m := _ORDINAL.search(text)) and int(_ORDINALS.index(m.group(1)) / 2) < len(turn.offers):
         return turn.offers[int(_ORDINALS.index(m.group(1)) / 2)]
     named = [o for o in turn.offers if o["name"].lower() in text]
+    named = [o for o in named if o.get("restaurant", "").lower() in text] or named  # tapping a card sends both names
+    best = max((len(o["name"]) for o in named), default=0)  # "Masala Dosa (Large)" also contains "Masala Dosa"
+    named = [o for o in named if len(o["name"]) == best]
     return named[0] if len(named) == 1 else None
 
 
@@ -153,6 +156,11 @@ def _is_broad(search: dict) -> bool:
     return not words and not any(search.get(k) is not None for k in ("cuisine", "min_spice", "max_spice", "max_eta_minutes"))
 
 
+def because(reasons: list[str]) -> list[str]:
+    """"it contains egg", but "it is not suitable for a veg diet"."""
+    return [f"is {r}" if r.startswith("not ") else r for r in reasons]
+
+
 def _why_nothing(turn) -> str:
     searches = [step[3] for step in turn.steps if step[0] == "search_restaurants" and step[2]]
     first = searches[0]
@@ -161,7 +169,7 @@ def _why_nothing(turn) -> str:
     if first["closed"] and not first["restaurants"]:
         return f"{first['closed'][0]} is closed right now."
     if first["held_back_for_safety"]:
-        return f"I can't add that for you: it {' / '.join(sorted(first['held_back_for_safety']))}."
+        return f"I can't add that for you: it {' and '.join(because(sorted(first['held_back_for_safety'])))}."
     if first["restaurants"]:
         return "I can't find exactly that near you."
     if turn.pins.max_total and len(searches) > 1 and (searches[1]["restaurants"] or not turn.slots.cuisine):

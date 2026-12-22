@@ -7,7 +7,11 @@ import { EMPTY, ProfileForm, type Draft } from "./ProfileForm";
 import { hourInIndia, Sky, type SkyName } from "./Sky";
 import { Icon, Logo, Modal, Photo, Postmark, Scooter, VegMark } from "./ui";
 
-const EXAMPLES = ["Something spicy under ₹300", "Kuch meetha, 200 ke andar", "Biryani for two, no peanuts", "मुझे पनीर बटर मसाला चाहिए", "A light Jain lunch"];
+/** Example cravings, each with the cuisine it needs: no city has every one. */
+const EXAMPLES: [string, string?][] = [
+  ["Something spicy under ₹300"], ["Kuch meetha, 200 ke andar", "Desserts"], ["Biryani for two, no peanuts", "Biryani"],
+  ["मुझे पनीर बटर मसाला चाहिए", "North Indian"], ["Masala dosa for two", "South Indian"],
+];
 const PRINTS: [string, string][] = [["Masala Dosa", "p1"], ["Pani Puri", "p2"], ["Gulab Jamun", "p3"], ["Paneer Butter Masala", "p4"], ["Idli Sambar", "p5"], ["Vada Pav", "p6"]];
 const CITIES: [string, string, string][] = [
   ["Bengaluru", "ಬೆಂಗಳೂರು", "kn"], ["Mumbai", "मुंबई", "mr"], ["Delhi", "दिल्ली", "hi"], ["Hyderabad", "హైదరాబాద్", "te"], ["Chennai", "சென்னை", "ta"], ["Pune", "पुणे", "mr"],
@@ -24,18 +28,20 @@ export function Landing({ onUser, reason, sky }: { onUser: (u: Profile, craving?
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [craving, setCraving] = useState(""), [example, setExample] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const [kitchens, setKitchens] = useState<Record<string, { open: number; total: number }>>({});
+  const [kitchens, setKitchens] = useState<Record<string, { open: number; total: number; cuisines: string[] }>>({});
   const input = useRef<HTMLInputElement>(null);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { get<typeof kitchens>("/kitchens").then(setKitchens).catch(() => {}); }, []);
-  useEffect(() => { const t = setInterval(() => setExample((n) => (n + 1) % EXAMPLES.length), 3200); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setExample((n) => n + 1), 3200); return () => clearInterval(t); }, []);
   useEffect(() => { const f = () => setScrolled(scrollY > 40); addEventListener("scroll", f, { passive: true }); return () => removeEventListener("scroll", f); }, []);
+
+  const examples = EXAMPLES.filter(([, needs]) => !needs || kitchens[draft.city]?.cuisines.includes(needs)), shown = examples[example % examples.length][0];
 
   const toTop = (text?: string) => { if (text) setCraving(text); scrollTo({ top: 0, behavior: "smooth" }); input.current?.focus({ preventScroll: true }); };
   async function start(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
-    try { onUser((await post<{ user: Profile }>("/auth/guest", draft)).user, craving.trim() || EXAMPLES[example]); }
+    try { onUser((await post<{ user: Profile }>("/auth/guest", draft)).user, craving.trim() || shown); }
     catch (err) { setError((err as Error).message); setBusy(false); }
   }
   const h = hourInIndia(), meal = h >= 5 && h < 11 ? "breakfast" : h >= 11 && h < 16 ? "lunch" : h >= 16 && h < 19 ? "a snack" : "dinner";
@@ -62,7 +68,7 @@ export function Landing({ onUser, reason, sky }: { onUser: (u: Profile, craving?
           <p>Genie searches 120 kitchens, checks every dish against your diet and allergies, and shows you the bill. Nothing is ordered until you say yes.</p>
           <form className="ask" onSubmit={start}>
             <div className="ask-line">
-              <input ref={input} value={craving} maxLength={300} onChange={(e) => setCraving(e.target.value)} placeholder={EXAMPLES[example]} aria-label="What are you craving?" />
+              <input ref={input} value={craving} maxLength={300} onChange={(e) => setCraving(e.target.value)} placeholder={shown} aria-label="What are you craving?" />
               <button className="btn" disabled={busy}>{busy ? "One moment…" : <>Find it<Icon name="arrow" /></>}</button>
             </div>
             <Sentence value={draft} onChange={setDraft} />
