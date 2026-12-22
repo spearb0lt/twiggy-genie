@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: twiggy, POSTGRES_DB: twiggy }
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt" }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+      - name: Evals on the rule engine (no LLM keys, so free and repeatable)
+        run: |
+          uvicorn twiggy.app:app --port 8000 > server.log 2>&1 &
+          timeout 30 sh -c 'until curl -sf localhost:8000/api/health; do sleep 0.5; done'
+          python -m evals.run --suite intents --models rules
+          python -m evals.run --suite scenarios --models rules
+      - if: failure()
+        run: cat server.log || true
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run build

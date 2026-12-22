@@ -1,0 +1,6 @@
+line-length = 130
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "RUF100"]
+ignore = ["E501"]  # long messages and regexes read better unwrapped

@@ -13,6 +13,7 @@ from .genie import llm
 from .genie import tools as genie_tools
 from .mcp_server import http_app, mcp
 from .routes import accounts, chat, commerce, groups
+from .services import users
 
 log = logging.getLogger("twiggy")
 mcp_app = http_app()  # also serves /.well-known/*, /authorize, /token, /register, /revoke
@@ -21,6 +22,8 @@ mcp_app = http_app()  # also serves /.well-known/*, /authorize, /token, /registe
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await db.open_pool()
+    if await db.seed_if_empty():
+        await users.ensure_demo_user()
     genie_tools.use_app(app)
     try:
         await accounts.purge_expired()
@@ -52,6 +55,7 @@ async def bad_request(_: Request, error: RequestValidationError) -> JSONResponse
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")  # nobody may frame the consent page
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
 

@@ -57,6 +57,15 @@ async def transaction():
         yield connection
 
 
+async def seed_if_empty() -> bool:
+    """A new deployment only needs a database URL: the first instance to start fills it."""
+    async with connect() as c:
+        if await c.fetchval("SELECT to_regclass('group_links')"):
+            return False
+        await create_schema_and_seed(c)
+    return True
+
+
 async def create_schema_and_seed(connection: asyncpg.Connection) -> dict[str, int]:
     """Create tables and load the dataset. Safe to repeat: catalogue rows are upserted by id."""
     counts = {}
