@@ -1,0 +1,149 @@
+# Twiggy Genie
+
+Order food by saying what you feel like eating, from our web app or from any AI assistant that speaks MCP.
+"Kuch teekha, 300 ke andar, aadhe ghante mein" becomes a real cart, checked against your diet and allergies, and nothing is ordered until you say yes.
+
+**Live app:** https://twiggy-genie-sandy.vercel.app · **MCP server:** `https://twiggy-genie-sandy.vercel.app/mcp` · **Design:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Try it
+
+**In the browser.** Open the app and press *Start ordering*. No sign-up is needed. To see a saved profile, log in with
+
+| Email | Password | Profile |
+|---|---|---|
+| `demo@twiggy.dev` | `twiggy-demo-1` | Vegetarian, peanut allergy, Bengaluru, ₹500 budget |
+
+The demo account is shared, so other visitors may change its cart.
+
+**With a test token (for automated tests).** Each call creates a fresh user with this profile. The token is the MCP bearer.
+
+```bash
+curl -X POST https://twiggy-genie-sandy.vercel.app/api/eval/token -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"..."}
+```
+
+`diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `city` is Bengaluru, Mumbai, Delhi, Hyderabad, Pune or Chennai.
+
+**From an assistant.**
+
+- **Claude or ChatGPT:** add a custom connector with the address `https://twiggy-genie-sandy.vercel.app/mcp` and sign in when asked (OAuth 2.1).
+- **Cursor, VS Code and others:** get a personal token under *Connect* in the app, then
+
+  ```json
+  {"mcpServers": {"twiggy": {"url": "https://twiggy-genie-sandy.vercel.app/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
+  ```
+- **MCP Inspector:**
+
+  ```bash
+  npx @modelcontextprotocol/inspector --cli https://twiggy-genie-sandy.vercel.app/mcp --transport http \
+    --header "Authorization: Bearer <token>" --method tools/list
+  ```
+
+## The eight tools
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Open restaurants in the user's city with matching dishes, already filtered by diet and allergies |
+| `get_menu` | A restaurant's dishes. Unsuitable ones are listed with the reason |
+| `add_to_cart` | Add, set a quantity, swap or remove |
+| `view_cart` | Items, total, ETA |
+| `preview_order` | Checks the cart again and returns a confirmation id. Orders nothing |
+| `place_order` | Needs that id: unexpired, unused, and for exactly this cart. Above ₹2,000 it needs a second one |
+| `track_order` | Status, timeline, minutes left |
+| `cancel_order` | Until cooking starts |
+
+All have typed inputs and outputs. A refusal is a readable result such as `BLOCKED_BY_PROFILE` or `CONFIRMATION_EXPIRED`, with a hint about what to do next.
+
+## Eval results
+
+| Suite | Task success | Violations | Tool calls per task | LLM calls per task | Time per turn, p50 / p95 | List price per task |
+|---|---|---|---|---|---|---|
+| Genie with LLMs, 40 sample intents | **40/40** | 0 | 4.4 | 1.7 | 87 ms / 20.4 s | $0.0009 |
+| Genie with LLMs, 20 conversations | **20/20** | 0 | 5.0 | 1.6 | 853 ms / 6.4 s | $0.0010 |
+| Genie, rule engine only, 40 intents | **40/40** | 0 | 3.9 | 0 | 199 ms / 342 ms | $0 |
+| Genie, rule engine only, 20 conversations | **20/20** | 0 | 4.7 | 0 | 283 ms / 361 ms | $0 |
+| Black box: plain LLM on our MCP server, first 20 intents | **20/20** | 0 | 4 | 6.7 | 5.1 s / 8.5 s | $0.0064 |
+
+Measured on 22 December 2026 against a local server. The 40-intent LLM run used up several free quotas on the way, and waiting for the next model in the chain is what makes its p95 so high.
+
+- **Genie suites** run over HTTP against the real server: all 40 sample intents, plus 20 multi-turn conversations we wrote (edits, Hinglish, injected restaurants,
+  fake approvals, over-limit orders). Each case gets a fresh user. A scripted user answers questions and says yes to previews.
+- **Black box** is a plain LLM with our MCP server and none of Genie's code. It shows what another assistant would experience.
+- **Violations** are counted by `evals/judge.py`, which reads the raw dataset and shares no code with the server's guardrails.
+- **Cost** is what the traffic would cost at list price. We run on free tiers and paid nothing. Groq's prices came from a third-party report, so treat them as approximate.
+- The model chain changes as free quotas run out, so LLM results vary a little from run to run. The rule engine's do not.
+- Both suites guided development, so they are not a held-out test.
+
+Full transcripts are in `evals/results/`. To repeat:
+
+```bash
+python -m evals.run --suite intents                     # or: --suite scenarios
+python -m evals.run --suite intents --models rules      # without any LLM
+python -m evals.run --agent mcp --limit 20              # black box
+```
+
+### A failure, and what it changed
+
+In one run the user, who is allergic to egg, typed "egg fried rice please". The search correctly held it back, and the prompt told the model to offer an
+alternative. gpt-oss-120b instead **put crab masala in the cart** and showed the bill. The dish was safe, but nobody had asked for it (39/40).
+
+A stronger prompt would have made this rarer, not impossible. So the rule moved into code: when the dish a user named cannot be served, `add_to_cart` refuses anything
+else and tells the model to offer it instead (`is_substitute` in `twiggy/genie/policy.py`). The next run passed 40/40, and a unit test now covers the case.
+
+The same review found a worse bug that no eval had caught. The pattern that recognises a "yes" let words run together, so "haha" read as "ha ha" and would have placed the order.
+It now matches whole words only, with tests.
+
+## Run it locally
+
+Needs Python 3.12, Node 20 or later, and Docker (or any Postgres).
+
+```bash
+docker run -d --name twiggy-pg -e POSTGRES_PASSWORD=twiggy -e POSTGRES_DB=twiggy -p 5433:5432 postgres:17-alpine
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env                                    # LLM keys are optional
+(cd web && npm ci && npm run build)
+uvicorn twiggy.app:app --port 8000                      # http://localhost:8000
+```
+
+The first start creates the tables, loads the dataset and adds the demo login. For frontend work, `npm run dev` in `web/` proxies to port 8000.
+
+```bash
+pytest -q && ruff check .
+```
+
+**Settings** are listed in [.env.example](.env.example). Only `DATABASE_URL` matters in production. Without LLM keys, Genie runs on its rule engine.
+
+**Deploy to Vercel:** import the repo, add a Neon Postgres database from the Vercel Marketplace (it sets `DATABASE_URL`), add the LLM keys, and deploy. `vercel.json` does the rest.
+
+## Feature status
+
+| | Feature | Status |
+|---|---|---|
+| M1 | Accounts, address, diet, allergens, budget | Done, plus guest mode |
+| M2 | Commerce API, ETA, order simulator, closed restaurants | Done |
+| M3 | MCP server: 8 tools, typed schemas, per-user auth, OAuth | Done. Tested with MCP Inspector and the Python SDK client. Not yet tried in Claude Desktop or Cursor |
+| M4 | Genie: multi-turn edits, one clarifying question, preview then yes | Done |
+| M5 | Guardrails in code | Done |
+| M6 | Evals | Done, 40 intents and 20 conversations |
+| G1 | Streaming and a readable tool trace | Done |
+| G2 | Preference memory ("the usual") | Done, from order history |
+| G3 | Live tracking in the chat | Done, over server-sent events |
+| Bonus | Hinglish | Done, including Hindi script |
+| Bonus | Voice | In: browser speech recognition or Whisper. Out: browser speech. Quality depends on the browser |
+| Bonus | Group orders by link | Done. Each friend's own diet and allergies are applied too |
+| Bonus | Time-of-day and weather suggestions | Done, weather from Open-Meteo |
+
+**Not included:** payments, real riders, live menu changes.
+
+## AI usage log
+
+AI wrote a large part of this project, so here is where.
+
+| Area | How AI was used |
+|---|---|
+| Coding | Claude Code (Claude Opus) wrote most of the backend, frontend, tests and these documents from the hackathon brief |
+| Design choices | Proposed by Claude and settled by experiment: a throwaway Vercel deployment, model trials on free tiers, a study of the dataset's traps |
+| Testing | Claude wrote and ran the tests and evals, and fixed what they found |
+| In the product | Genie uses hosted LLMs at run time: gpt-oss-120b and 20b, Qwen 3.8 27B, Gemini Flash-Lite, Nemotron, and Whisper for voice |
