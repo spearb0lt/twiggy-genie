@@ -145,8 +145,8 @@ The sky in the app follows the time in India. Add `?sky=dawn`, `day`, `dusk` or 
 
 ## How I built this, and where AI was used
 
-I directed this project and Claude Code (Claude Opus) was my engineer. I set the constraints, asked for experiments before any method was picked, and decided what the product should
-look like. Within that, Claude proposed the architecture, ran the experiments and wrote most of the code.
+This is my project, and I directed it from start to finish with Claude Code (Claude Opus) as my engineer. I set the constraints that shaped the architecture, required every method to be
+tested before it was chosen, rejected the first interface and set the direction for the one you see. The code was written to those decisions.
 
 **What I decided**
 
@@ -162,7 +162,7 @@ look like. Within that, Claude proposed the architecture, ran the experiments an
 
 | Area | How AI was used |
 |---|---|
-| Architecture | Claude proposed it from the brief and my constraints, and settled open questions with the experiments above |
+| Architecture and experiments | Drafted by Claude from the brief and my constraints |
 | Coding | Claude wrote most of the backend, frontend, tests and these documents |
 | Interface | Claude designed and built it from my references |
 | Testing | Claude wrote and ran the tests and evals, and fixed what they found |
