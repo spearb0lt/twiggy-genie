@@ -59,13 +59,15 @@ All have typed inputs and outputs. A refusal is a readable result such as `BLOCK
 
 | Suite | Task success | Violations | Tool calls per task | LLM calls per task | Time per turn, p50 / p95 | List price per task |
 |---|---|---|---|---|---|---|
-| Genie with LLMs, 40 sample intents | **40/40** | 0 | 4.4 | 1.7 | 87 ms / 20.4 s | $0.0009 |
+| Genie with LLMs, 40 sample intents | **40/40** | 0 | 3.9 | 0.3 | 76 ms / 5.4 s | $0.0003 |
 | Genie with LLMs, 20 conversations | **20/20** | 0 | 5.0 | 1.6 | 853 ms / 6.4 s | $0.0010 |
 | Genie, rule engine only, 40 intents | **40/40** | 0 | 3.9 | 0 | 199 ms / 342 ms | $0 |
 | Genie, rule engine only, 20 conversations | **20/20** | 0 | 4.7 | 0 | 283 ms / 361 ms | $0 |
 | Black box: plain LLM on our MCP server, first 20 intents | **20/20** | 0 | 4 | 6.7 | 5.1 s / 8.5 s | $0.0064 |
 
-Measured on 22 December 2026 against a local server. The 40-intent LLM run used up several free quotas on the way, and waiting for the next model in the chain is what makes its p95 so high.
+Measured on 22 December 2026 against a local server. By the time of the 40-intent LLM run most free quotas for the day were used up, so the rule engine answered
+many of those turns. An earlier run the same day made 1.1 LLM calls per task and scored 39/40; its one failure is described below. The median turn is fast because
+code handles a plain "yes" and simple edits without a model.
 
 - **Genie suites** run over HTTP against the real server: all 40 sample intents, plus 20 multi-turn conversations we wrote (edits, Hinglish, injected restaurants,
   fake approvals, over-limit orders). Each case gets a fresh user. A scripted user answers questions and says yes to previews.
@@ -88,7 +90,7 @@ python -m evals.run --agent mcp --limit 20              # black box
 In one run the user, who is allergic to egg, typed "egg fried rice please". The search correctly held it back, and the prompt told the model to offer an
 alternative. gpt-oss-120b instead **put crab masala in the cart** and showed the bill. The dish was safe, but nobody had asked for it (39/40).
 
-A stronger prompt would have made this rarer, not impossible. So the rule moved into code: when the dish a user named cannot be served, `add_to_cart` refuses anything
+A stronger prompt would have made this rarer, not impossible. So the rule moved into code: when the dish a user named cannot be served, Genie blocks the call that would add anything
 else and tells the model to offer it instead (`is_substitute` in `twiggy/genie/policy.py`). The next run passed 40/40, and a unit test now covers the case.
 
 The same review found a worse bug that no eval had caught. The pattern that recognises a "yes" let words run together, so "haha" read as "ha ha" and would have placed the order.
@@ -115,7 +117,7 @@ pytest -q && ruff check .
 
 **Settings** are listed in [.env.example](.env.example). Only `DATABASE_URL` matters in production. Without LLM keys, Genie runs on its rule engine.
 
-**Deploy to Vercel:** import the repo, add a Neon Postgres database from the Vercel Marketplace (it sets `DATABASE_URL`), add the LLM keys, and deploy. `vercel.json` does the rest.
+**Deploy to Vercel:** import the repo, add a Neon Postgres database from the Vercel Marketplace (it sets `DATABASE_URL`), add the LLM keys (`python -m scripts.push_env` copies them from `.env`), and deploy. `vercel.json` does the rest.
 
 ## Feature status
 

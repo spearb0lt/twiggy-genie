@@ -122,7 +122,7 @@ async def complete(model: Model, messages: list[dict], tools: list[dict], on_tex
     """One streamed completion. Raises ModelUnavailable if this model cannot serve us right now."""
     global _client
     if _client is None:
-        _client = httpx.AsyncClient(timeout=httpx.Timeout(8, connect=4))
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(6, connect=3))
     base, key = _endpoint(model.provider)
     body = {
         "model": model.name, "messages": _for_provider(messages, model.provider), "stream": True, "temperature": 0.2, "max_tokens": 1500,

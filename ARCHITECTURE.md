@@ -103,7 +103,7 @@ and asks only when there is nothing to go on:
 2. **Yes to a preview?** Code places the order. No model involved.
 3. **Certain intents** (track, cancel, "make it two", "the first one") go straight to a tool. No model involved.
 4. **Ask or act**, as above.
-5. **Act:** code runs the first search, then the model chooses among real results and calls tools, with a 20 s budget for the turn.
+5. **Act:** code runs the first search, then the model chooses among real results and calls tools, and after 9 s the rule engine takes over.
    Code refuses to add a substitute for a dish the user named, and drops a "which one?" the policy had already settled.
 6. **Preview:** any cart change ends in `preview_order`. Code writes the preview sentence, so the price a user approves is never a model's.
 7. **Grounding:** a reply is thrown away if it names a dish no tool returned, or claims a change when no tool ran.

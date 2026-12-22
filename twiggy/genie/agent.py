@@ -21,7 +21,7 @@ from ..services.users import Profile
 from . import grounding, llm, policy, rules, tools
 
 MAX_STEPS = 7
-TURN_BUDGET = 20  # seconds; after that the rule engine finishes the turn
+TURN_BUDGET = 9  # seconds before the rule engine takes over; it is as accurate on common requests, only plainer
 Emit = Callable[[dict], Awaitable[None]]
 
 SYSTEM = """\
