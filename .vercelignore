@@ -1,0 +1,17 @@
+# The Vercel CLI does not reliably follow .gitignore, so secrets are listed here as well.
+.env
+.env.*
+.git
+.github
+.venv
+node_modules
+web/dist
+public
+docs
+evals
+tests
+**/__pycache__
+.pytest_cache
+.ruff_cache
+*.log
+.server.pid
