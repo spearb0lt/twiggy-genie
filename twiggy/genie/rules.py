@@ -13,12 +13,12 @@ from .llm import RULES, Reply, ToolCall
 
 _TRACK = re.compile(r"\b(?:track|where(?:'s| is)|status|kahan|kitni der|how long|arrived?|reached)\b")
 _CANCEL_ORDER = re.compile(r"\bcancel\b.*\border\b|\border\b.*\bcancel\b")
-_SHOW_CART = re.compile(r"\b(?:cart|total|bill)\b")
+_CHECKOUT = re.compile(r"^(?:(?:show|view|review|see|check)(?: me)?(?: my| the)? (?:cart|order|bill|total)|check ?out|(?:my |the )?cart)[?.!]*$")
 _REMOVE = re.compile(r"\b(?:remove|hata|delete|take (?:out|off)|drop)\b")
 _LESS_SPICY = re.compile(r"\b(?:less spicy|mild|milder|kam (?:teekha|spicy|mirchi)|not (?:so |too )?spicy)\b")
 _CHEAPER = re.compile(r"\b(?:cheaper|sasta|less expensive)\b")
 _SWAP = re.compile(r"\b(?:swap|replace|change|instead|badal)\b")
-_ONLY_QUANTITY = re.compile(r"^(?:please |ok |okay )?(?:(?:make (?:it|that)|order|get|do) )?(?:\d+|[a-z]+)(?: kar ?do| please| plates?| of (?:them|those))*[.!]?$")
+_ONLY_QUANTITY = re.compile(r"^(?:(?:yes|no|ok|okay|please|actually|wait|haan)[ ,]+)?(?:but |and )?(?:(?:make (?:it|that)|order|get|do) )?(?:\d+|[a-z]+)(?: kar ?do| please| plates?| of (?:them|those))*[.!]?$")
 _ORDINALS = ["first", "1st", "second", "2nd", "third", "3rd", "fourth", "4th"]
 _ORDINAL = re.compile(rf"\b({'|'.join(_ORDINALS)}) (?:one|option|dish|wala|wali)\b")
 _YOU_PICK = re.compile(r"\b(?:you (?:pick|choose|decide)|your choice|any of (?:them|these)|anything is fine|whichever|koi bhi)\b")
@@ -33,10 +33,23 @@ def _say(text: str) -> Reply:
     return Reply(text=text, model=RULES)
 
 
-def _find(items: list[dict], terms: list[str]) -> dict | None:
+def find_item(items: list[dict], terms: list[str]) -> dict | None:
     """The cart item the user means: the one matching their words, else the last one added."""
     scored = [(sum(t in i["name"].lower() for t in terms), n, i) for n, i in enumerate(items)]
     return max(scored, key=lambda x: x[:2])[2] if scored else None
+
+
+def _milder_or_cheaper(turn) -> Reply | None:
+    """"Swap the paneer for something less spicy": look for it on the same restaurant's menu."""
+    text, target = turn.slots.text, find_item(turn.cart["items"], turn.slots.terms)
+    filters = {}
+    if _LESS_SPICY.search(text):
+        filters["max_spice"] = max(0, target["spice_level"] - 1)
+    if _CHEAPER.search(text):
+        filters["max_price"] = target["unit_price"] - 1
+    if not filters and not _SWAP.search(text):
+        return None
+    return _call("get_menu", restaurant_id=turn.cart["restaurant_id"], **filters)
 
 
 def certain(turn) -> Reply | None:
@@ -52,7 +65,14 @@ def certain(turn) -> Reply | None:
     if len(items) == 1 and s.quantity and _ONLY_QUANTITY.match(s.text):
         return _call("add_to_cart", dish_id=items[0]["dish_id"], quantity=s.quantity, mode="set")
     if offer := _chosen_offer(turn):
-        return _call("add_to_cart", dish_id=offer["dish_id"], quantity=s.quantity or turn.pins.quantity or 1, start_new_cart=not items)
+        old = next((i for i in items if i["dish_id"] == turn.swapping), None)
+        swap = {"replaces_dish_id": old["dish_id"]} if old else {"start_new_cart": not items}
+        quantity = s.quantity or turn.pins.quantity or (old["quantity"] if old else 1)
+        return _call("add_to_cart", dish_id=offer["dish_id"], quantity=quantity, **swap)
+    if items and (is_yes(s.text) or _CHECKOUT.match(s.text)):  # no live preview to say yes to, so show one
+        return _call("preview_order")
+    if items and s.is_change and (_LESS_SPICY.search(s.text) or _CHEAPER.search(s.text)):
+        return _milder_or_cheaper(turn)
     return None
 
 
@@ -77,19 +97,11 @@ def respond(turn) -> Reply:
         usual = next((u for u in turn.usuals if s.restaurant and s.restaurant in u["restaurant"].lower()), turn.usuals[0])
         return _call("add_to_cart", dish_id=usual["dish_id"], quantity=s.quantity or usual["usual_quantity"], start_new_cart=True)
     if items and _REMOVE.search(s.text):
-        return _call("add_to_cart", dish_id=_find(items, s.terms)["dish_id"], quantity=0, mode="set")
-    if items and (_SWAP.search(s.text) or _LESS_SPICY.search(s.text) or _CHEAPER.search(s.text)):
-        target = _find(items, s.terms)
-        filters = {}
-        if _LESS_SPICY.search(s.text):
-            filters["max_spice"] = max(0, target["spice_level"] - 1)
-        if _CHEAPER.search(s.text):
-            filters["max_price"] = target["unit_price"] - 1
-        return _call("get_menu", restaurant_id=turn.cart["restaurant_id"], **filters)
+        return _call("add_to_cart", dish_id=find_item(items, s.terms)["dish_id"], quantity=0, mode="set")
+    if items and (call := _milder_or_cheaper(turn)):
+        return call
     if items and s.quantity and not s.terms:
-        return _call("add_to_cart", dish_id=_find(items, [])["dish_id"], quantity=s.quantity, mode="set")
-    if items and _SHOW_CART.search(s.text) and not s.has_preference:
-        return _call("preview_order")
+        return _call("add_to_cart", dish_id=find_item(items, [])["dish_id"], quantity=s.quantity, mode="set")
     if s.has_preference or s.is_vague:
         return _call("search_restaurants")
     return _say(
@@ -119,7 +131,7 @@ def _after(turn, name: str, arguments: dict, ok: bool, result: dict) -> Reply:
             return _call("search_restaurants", sort_by="best")
         return _say(_why_nothing(turn))
     if name == "get_menu":
-        target = _find(turn.cart["items"], s.terms)
+        target = find_item(turn.cart["items"], s.terms)
         options = [d for d in result["dishes"] if d["dish_id"] != target["dish_id"]]
         if not options:
             return _say(f"{result['restaurant']['name']} has nothing that fits. Want me to look at other restaurants?")
@@ -145,7 +157,7 @@ def _why_nothing(turn) -> str:
         return f"I can't add that for you: it {' / '.join(sorted(first['held_back_for_safety']))}."
     if first["restaurants"]:
         return "I can't find exactly that near you."
-    if turn.pins.max_total and len(searches) == 2:
+    if turn.pins.max_total and len(searches) > 1 and (searches[1]["restaurants"] or not turn.slots.cuisine):
         return f"Nothing like that fits ₹{turn.pins.max_total}, but these come closest."
     if turn.slots.cuisine:
         return f"No {turn.slots.cuisine} place in {first['city']} can serve that right now."

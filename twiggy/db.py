@@ -59,16 +59,18 @@ async def transaction():
 
 async def create_schema_and_seed(connection: asyncpg.Connection) -> dict[str, int]:
     """Create tables and load the dataset. Safe to repeat: catalogue rows are upserted by id."""
-    await connection.execute((ROOT / "twiggy" / "schema.sql").read_text(encoding="utf-8"))
     counts = {}
-    for table in ("restaurants", "dishes"):
-        rows = json.loads((ROOT / "data" / f"{table}.json").read_text(encoding="utf-8"))
-        columns = list(rows[0])
-        updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in columns if c != "id")
-        await connection.executemany(
-            f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(f'${i + 1}' for i in range(len(columns)))}) "
-            f"ON CONFLICT (id) DO UPDATE SET {updates}",
-            [tuple(row[c] for c in columns) for row in rows],
-        )
-        counts[table] = len(rows)
+    async with connection.transaction():
+        await connection.execute("SELECT pg_advisory_xact_lock(7441)")  # one seeder at a time
+        await connection.execute((ROOT / "twiggy" / "schema.sql").read_text(encoding="utf-8"))
+        for table in ("restaurants", "dishes"):
+            rows = json.loads((ROOT / "data" / f"{table}.json").read_text(encoding="utf-8"))
+            columns = list(rows[0])
+            updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in columns if c != "id")
+            await connection.executemany(
+                f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join(f'${i + 1}' for i in range(len(columns)))}) "
+                f"ON CONFLICT (id) DO UPDATE SET {updates}",
+                [tuple(row[c] for c in columns) for row in rows],
+            )
+            counts[table] = len(rows)
     return counts

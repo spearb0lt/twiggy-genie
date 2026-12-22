@@ -146,7 +146,7 @@ async def cancel(profile: Profile, order_id: str | None = None) -> dict:
         if not cancelled:
             raise TwiggyError(
                 "CANNOT_CANCEL", f"Order {order['order_id']} is {order['status']}; it can only be cancelled before cooking starts.",
-                409, status=order["status"],
+                409, order_status=order["status"],
             )  # fmt: skip
         return await _load(c, profile, order["order_id"])
 

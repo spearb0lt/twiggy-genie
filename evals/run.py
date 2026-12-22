@@ -87,6 +87,8 @@ async def run_intent(http: httpx.AsyncClient, intent: dict, models: str) -> dict
         while not talk.orders and len(talk.turns) < MAX_TURNS:
             if talk.last["preview"] or any(e["type"] == "ask_confirm" for e in talk.last["events"]):
                 await talk.say("yes")
+            elif "go ahead anyway" in talk.last["text"].lower():
+                await talk.say("yes")
             elif any(e["type"] == "options" for e in talk.last["events"]):
                 await talk.say("the first one")
             else:

@@ -8,6 +8,7 @@ from ..domain.guardrails import violations
 from ..domain.nlu import Slots
 
 _ADDITIVE = re.compile(r"\b(?:also|too|add|aur|bhi|extra|along with|as well|plus)\b")
+_YOU_PICK = re.compile(r"\b(?:you (?:pick|choose|decide)|your choice|surprise me)\b")
 _CHEAP = re.compile(r"\b(?:cheap|cheaper|cheapest|sasta|budget|affordable|less expensive)\b")
 _RELEASE = re.compile(r"\b(?:it'?s (?:ok|okay|fine)|no (?:limit|budget)|forget (?:the )?(?:budget|limit)|go (?:over|above)|koi baat nahi)\b")
 
@@ -54,6 +55,8 @@ def ask_or_act(s: Slots, *, cart_empty: bool, has_offers: bool, just_asked: bool
     """
     if just_asked:
         return Decision(False, "already asked once, so go with sensible defaults")
+    if _YOU_PICK.search(s.text):
+        return Decision(False, "the user left the choice to Genie")
     if s.is_change and cart_empty and not has_offers and not s.terms and not (s.is_usual and has_usuals):
         return Decision(True, "refers to an item, but the cart is empty")
     if s.is_usual and not has_usuals and not s.terms:
