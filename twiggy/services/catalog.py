@@ -85,9 +85,13 @@ async def search(
               AND ($9::int IS NULL OR d.spice_level <= $9)""",
             profile.lat, profile.lng, profile.city, cuisine, max_price, min_rating, max_eta_minutes, min_spice, max_spice,
         )  # fmt: skip
-        names = dict(await c.fetch("SELECT id, name FROM restaurants WHERE city = $1", profile.city))
+        kitchens = await c.fetch("SELECT id, name, cuisine FROM restaurants WHERE city = $1", profile.city)
+    names = {k["id"]: k["name"] for k in kitchens}
     rows = [dict(r) for r in rows]
     notes: list[str] = []
+    if cuisine and not any(k["cuisine"].lower() == cuisine.lower() for k in kitchens):
+        # Told only "0 results", a model once offered biryani as a sweet.
+        notes.append(f"No {cuisine} kitchen on Twiggy in {profile.city}. Say so plainly, and do not call any other dish {cuisine}.")
 
     did_you_mean: list[str] = []
     exact_match = True

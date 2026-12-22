@@ -154,3 +154,8 @@ async def test_live_tracking_stream(new_user):
 
 async def test_web_files_cannot_escape(api):
     assert (await api.get("/assets/..%2f..%2f..%2f.env")).status_code == 404
+
+
+async def test_kitchen_counts_are_public(api):
+    counts = (await api.get("/api/kitchens")).json()
+    assert len(counts) == 6 and all(c["total"] == 20 and 0 < c["open"] <= 20 for c in counts.values())

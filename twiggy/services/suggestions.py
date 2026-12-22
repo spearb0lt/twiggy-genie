@@ -37,15 +37,15 @@ async def current_weather(city: str) -> dict | None:
 def ideas(hour: int, weather: dict | None, diet: str) -> tuple[str, list[str]]:
     """Pure function: (headline, prompts)."""
     if 5 <= hour < 11:
-        headline, prompts = "Good morning", ["Idli sambar", "Masala dosa for two"]
+        headline, prompts = "Good morning", ["Idli sambar", "Masala dosa for two", "Something healthy", "Something quick in 30 minutes"]
     elif hour < 16:
-        headline, prompts = "Lunch time", ["A light lunch", "Biryani under ₹300"]
+        headline, prompts = "Lunch time", ["A light lunch", "Biryani under ₹300", "Kuch teekha khilao", "Noodles, quickly"]
     elif hour < 19:
-        headline, prompts = "Evening snack time", ["Pani puri", "Street food under ₹200"]
+        headline, prompts = "Evening snack time", ["Pani puri", "Street food under ₹200", "Kuch meetha khilao", "Something quick in 30 minutes"]
     elif hour < 23:
-        headline, prompts = "Dinner time", ["Dal makhani and jeera rice", "Something spicy for dinner"]
+        headline, prompts = "Dinner time", ["Something spicy for dinner", "Dal makhani and jeera rice", "Paneer under ₹400", "Noodles, quickly"]
     else:
-        headline, prompts = "Late night cravings", ["A dessert under ₹200", "Something quick in 30 minutes"]
+        headline, prompts = "Late night cravings", ["A dessert under ₹200", "Something quick in 30 minutes", "Kuch teekha khilao", "Noodles, quickly"]
     if weather and weather["raining"]:
         headline += ", and it is raining"
         prompts.insert(0, "Something hot and spicy for the rain")
@@ -56,7 +56,7 @@ def ideas(hour: int, weather: dict | None, diet: str) -> tuple[str, list[str]]:
         headline += f", and it is a cool {weather['temperature']}°C"
         prompts.insert(0, "Something warm and spicy")
     if diet == "nonveg":
-        prompts.append("Chicken biryani for two")
+        prompts.insert(1, "Chicken biryani for two")
     return headline, prompts[:4]
 
 

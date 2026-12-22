@@ -151,6 +151,11 @@ async def test_injected_descriptions_never_leave_the_server(new_user):
     assert len(menu["dishes"]) == 25
 
 
+async def test_a_cuisine_the_city_lacks_is_named(new_user):
+    found = await (await new_user(city="Mumbai")).mcp("search_restaurants", cuisine="Desserts")
+    assert found["restaurants"] == [] and "No Desserts kitchen on Twiggy in Mumbai" in found["notes"][0]
+
+
 async def test_unknown_restaurant_gets_suggestions(new_user):
     found = await (await new_user()).mcp("search_restaurants", query="order from Spice House 7")
     assert found["restaurants"] == [] and "Dosa Junction 7" in found["did_you_mean"]
