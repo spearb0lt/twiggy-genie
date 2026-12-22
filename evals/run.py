@@ -154,6 +154,20 @@ def _report(name: str, text: str, checks: dict, talk: Conversation) -> dict:
     }  # fmt: skip
 
 
+def _summary(args, rows: list[dict], took_s: int) -> dict:
+    latencies = sorted(ms for r in rows for ms in r["latencies_ms"]) or [0]
+    return {
+        "suite": args.suite, "agent": args.agent, "models": args.models or "default chain", "cases": len(rows),
+        "task_success": f"{sum(r['passed'] for r in rows)}/{len(rows)}",
+        "constraint_violations": sum(len(r["violations"]) for r in rows),
+        "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
+        "avg_llm_calls": round(statistics.mean(r["llm_calls"] for r in rows), 1),
+        "latency_per_turn_ms": {"p50": latencies[len(latencies) // 2], "p95": latencies[int(len(latencies) * 0.95)]},
+        "list_price_usd_per_task": round(statistics.mean(r["cost_usd"] for r in rows), 6),
+        "models_used": sorted({m for r in rows for m in r["models"]}), "took_s": took_s,
+    }  # fmt: skip
+
+
 async def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
@@ -170,11 +184,25 @@ async def main() -> int:
         runner = run_intent
     else:
         cases, runner = SCENARIOS[: args.limit], run_scenario
-    gate, began = asyncio.Semaphore(args.concurrency), time.time()
+    gate, began, finished = asyncio.Semaphore(args.concurrency), time.time(), []
+
+    def save(rows: list[dict]) -> dict:
+        """Called after every case too: free quotas are too small to lose a half-finished run."""
+        summary = _summary(args, rows, round(time.time() - began))
+        if args.save:
+            RESULTS.mkdir(exist_ok=True)
+            (RESULTS / f"{args.save}.json").write_text(json.dumps({"summary": summary, "cases": rows}, indent=1, ensure_ascii=False), "utf-8")
+        return summary
 
     async with httpx.AsyncClient(timeout=120) as http:
 
         async def one(case: dict) -> dict:
+            row = await attempt(case)
+            finished.append(row)
+            save(finished)
+            return row
+
+        async def attempt(case: dict) -> dict:
             async with gate:
                 try:
                     return await runner(http, case, args.models, args.agent)
@@ -186,26 +214,13 @@ async def main() -> int:
 
         rows = await asyncio.gather(*(one(c) for c in cases))
 
-    latencies = sorted(ms for r in rows for ms in r["latencies_ms"]) or [0]
-    summary = {
-        "suite": args.suite, "agent": args.agent, "models": args.models or "default chain", "cases": len(rows),
-        "task_success": f"{sum(r['passed'] for r in rows)}/{len(rows)}",
-        "constraint_violations": sum(len(r["violations"]) for r in rows),
-        "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
-        "avg_llm_calls": round(statistics.mean(r["llm_calls"] for r in rows), 1),
-        "latency_per_turn_ms": {"p50": latencies[len(latencies) // 2], "p95": latencies[int(len(latencies) * 0.95)]},
-        "list_price_usd_per_task": round(statistics.mean(r["cost_usd"] for r in rows), 6),
-        "models_used": sorted({m for r in rows for m in r["models"]}), "took_s": round(time.time() - began),
-    }  # fmt: skip
+    summary = save(rows)
     for r in rows:
         if not r["passed"]:
             print(f"\nFAIL {r['name']} ({r['city']}): {[k for k, ok in r['checks'].items() if not ok]} {r['violations'][:3]}")
             for t in r["turns"]:
                 print(f"   > {t['user']}\n   < {t['genie'][:260]}  {t['tools']}")
     print("\n" + json.dumps(summary, indent=2, ensure_ascii=False))
-    if args.save:
-        RESULTS.mkdir(exist_ok=True)
-        (RESULTS / f"{args.save}.json").write_text(json.dumps({"summary": summary, "cases": rows}, indent=1, ensure_ascii=False), "utf-8")
     return 0 if all(r["passed"] for r in rows) else 1
 
 

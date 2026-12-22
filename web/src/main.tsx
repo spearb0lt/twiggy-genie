@@ -18,6 +18,7 @@ import "./style.css";
 import { Ticket } from "./Ticket";
 import { Icon, Logo } from "./ui";
 import { speak } from "./voice";
+import { checkingLocation, reportLocation } from "./whereabouts";
 
 type Panel = "browse" | "orders" | "settings" | "connect" | null;
 
@@ -56,10 +57,14 @@ function Home({ user, onUser, opening }: { user: Profile; onUser: (u: Profile) =
     get<typeof ideas>("/suggestions").then(setIdeas).catch(() => {});
     get<{ conversation_id: string | null; messages: Message[] }>("/chat/latest").then((r) => { conversation.current = r.conversation_id; setMessages((m) => (m.length ? m : r.messages)); }).catch(() => {});
     get<Order[]>("/orders").then((all) => all.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status)).slice(0, 2).forEach(follow)).catch(() => {});
+    const locate = () => { if (document.visibilityState === "visible" && checkingLocation()) reportLocation(); };
+    locate();
+    const whereabouts = setInterval(locate, 10 * 60_000);
+    document.addEventListener("visibilitychange", locate);
     // Friends on a group order change the cart from outside.
     const timer = setInterval(() => document.visibilityState === "visible" && refreshCart(), 15_000);
     const open = streams.current;
-    return () => { clearInterval(timer); open.forEach((s) => s.close()); open.clear(); };
+    return () => { clearInterval(timer); clearInterval(whereabouts); document.removeEventListener("visibilitychange", locate); open.forEach((s) => s.close()); open.clear(); };
   }, [refreshCart, follow]);
 
   const send = useCallback(async (text: string, spoken = false) => {

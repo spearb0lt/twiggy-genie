@@ -51,7 +51,7 @@ curl -X POST https://twiggy-genie-sandy.vercel.app/api/eval/token -H "Content-Ty
 | `add_to_cart` | Add, set a quantity, swap or remove |
 | `view_cart` | Items, total, ETA |
 | `preview_order` | Checks the cart again and returns a confirmation id. Orders nothing |
-| `place_order` | Needs that id: unexpired, unused, and for exactly this cart. Above ₹2,000 it needs a second one |
+| `place_order` | Needs that id: unexpired, unused, and for exactly this cart. An unusual order needs a second one: above ₹2,000, far above the user's usual spending, or going far from where they are |
 | `track_order` | Status, timeline, minutes left |
 | `cancel_order` | Until cooking starts |
 
@@ -85,9 +85,33 @@ Full transcripts are in `evals/results/`. To repeat:
 python -m evals.run --suite intents                     # or: --suite scenarios
 python -m evals.run --suite intents --models rules      # without any LLM
 python -m evals.run --agent mcp --limit 20              # black box
+python -m evals.run --agent mcp --limit 10 --models google:gemini-3.5-flash-lite   # one model
 ```
 
-### A failure, and what it changed
+### Which model is best at this job?
+
+The hardest fair test we have is the black box: the model gets our MCP server and none of Genie's code. "Estimate" is our judgement of how many tasks like these
+the model would complete on its own. It is **not** a measurement.
+
+| Model | Measured here, black box | Estimate | Published by others |
+|---|---|---|---|
+| gpt-oss-120b (Cloudflare, Groq) | **20/20** | 90–98% | τ-bench Retail, low reasoning effort as we use it: 49.4% ([OpenAI](https://arxiv.org/html/2508.10925v1)) |
+| Gemini 3.1 Flash-Lite | **9/9**, and 1 task that got no reply from the provider | 85–95% | Terminal-Bench 2.1: 31.0% ([Google](https://deepmind.google/models/model-cards/gemini-3-5-flash-lite/)) |
+| Gemini 3.5 Flash-Lite | **9/10** | 85–95% | Terminal-Bench 2.1: 54.0% (same page) |
+| Qwen 3.8 27B | Not measured, the free tier refused | 80–92%, low confidence | Pydantic AI customer support, tool calling: 44.4% ([Pydantic](https://pydantic.dev/models/list/qwen3.8-27b/customer_support/)) |
+| gpt-oss-20b | Not measured, the free tier refused | 75–90%, low confidence | τ-bench Retail, low effort: 35.0% ([OpenAI](https://arxiv.org/html/2508.10925v1)) |
+| Nemotron 3.5 Lightning | Not measured, the free tier refused | None, too little to go on | No comparable score found |
+| Rule engine, no LLM | Runs only inside Genie: 40/40 | | |
+
+- **Do not rank by the published column.** The benchmarks differ, so only two pairs compare directly: gpt-oss-120b beats 20b, and Gemini 3.5 beats 3.1.
+  They are also much harder than ordering food, which is why their numbers are lower.
+- **The samples are small.** gpt-oss-120b ran the first 20 intents and the Gemini models the first 10. Statistically (95%), 20/20 supports "at least 86%",
+  9/9 "at least 72%" and 9/10 "at least 61%".
+- **Inside Genie the gap mostly closes**, because code handles limits, allergies and confirmations. That is why a chain of mixed models, with the rule engine behind it, still scores 40/40.
+
+This is why gpt-oss-120b leads the chain on both providers: the best result here, open weights, and the better published score of the two open models we can compare.
+
+### Failures, and what they changed
 
 In one run the user, who is allergic to egg, typed "egg fried rice please". The search correctly held it back, and the prompt told the model to offer an
 alternative. gpt-oss-120b instead **put crab masala in the cart** and showed the bill. The dish was safe, but nobody had asked for it (39/40).
@@ -97,6 +121,10 @@ else and tells the model to offer it instead (`is_substitute` in `twiggy/genie/p
 
 The same review found a worse bug that no eval had caught. The pattern that recognises a "yes" let words run together, so "haha" read as "ha ha" and would have placed the order.
 It now matches whole words only, with tests.
+
+The model comparison found a third. Asked for a ₹2,280 office order, Gemini 3.5 received "ask the user to confirm once more" and **gave the second yes itself**, by calling
+`place_order` twice in one turn. Genie cannot do this, because its model is never given that tool, but any outside assistant can. The refusal now tells the model to stop and end its
+turn, and that the earlier yes does not count. In six repeats on the two Gemini models, all six stopped and asked. That is a stronger request, not a guarantee: a server cannot see whether a human answered.
 
 ## Run it locally
 
@@ -129,7 +157,7 @@ pytest -q && ruff check .
 | M2 | Commerce API, ETA, order simulator, closed restaurants | Done |
 | M3 | MCP server: 8 tools, typed schemas, per-user auth, OAuth | Done. Tested with MCP Inspector and the Python SDK client. Not yet tried in Claude Desktop or Cursor |
 | M4 | Genie: multi-turn edits, one clarifying question, preview then yes | Done |
-| M5 | Guardrails in code | Done |
+| M5 | Guardrails in code | Done, including a second yes for large, unusual or far-away orders |
 | M6 | Evals | Done, 40 intents and 20 conversations |
 | G1 | Streaming and a readable tool trace | Done |
 | G2 | Preference memory ("the usual") | Done, from order history |
@@ -156,7 +184,11 @@ tested before it was chosen, rejected the first interface and set the direction 
 | Open-source models first, hosted APIs only where needed | gpt-oss-120b leads the model chain, followed by other open-weight models. Gemini Flash-Lite is a fallback |
 | Experiment before choosing a method | A throwaway Vercel deployment, model trials on free tiers, and a study of the dataset's traps came before the design |
 | The first interface looked generic, so I rejected it | A full redesign based on two websites I picked, [Bermudes](https://bermudescitadel.com/) and [WeekendSync](https://weekendsync.org/) |
-| Production runs on my Cloudflare key only | The live site uses gpt-oss-120b on Cloudflare, then the rule engine |
+| Cloudflare first, then Groq | The order of the model chain. Providers without a key are skipped, and the rule engine is always last |
+| Choose models on evidence: our own results plus public benchmarks | The [comparison above](#which-model-is-best-at-this-job), with estimates kept apart from measurements |
+| An order far above someone's usual spending needs a second yes | Genie asks again above twice their average, once they have three past orders |
+| So does an order to a place where the customer is not | With location sharing on, Genie asks again when the device is over 50 km from the address. It is off by default |
+| Cover similar risky cases too | A repeat of an order that is still on its way is pointed out in the preview |
 
 **What AI did**
 

@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS profiles (
     budget       integer CHECK (budget > 0)    -- default per-order budget in rupees; NULL = none
 );
 
+-- Where the user's browser last was, only if they switched the location check on. Rounded to about
+-- 1 km, one row per user, ignored after 30 minutes, and deleted at the first start-up after a day.
+CREATE TABLE IF NOT EXISTS device_locations (
+    user_id uuid PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    lat     double precision NOT NULL,
+    lng     double precision NOT NULL,
+    seen_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Every bearer credential, whatever minted it. Only the SHA-256 is stored.
 CREATE TABLE IF NOT EXISTS access_tokens (
     token_hash bytea PRIMARY KEY,
@@ -116,7 +125,7 @@ CREATE TABLE IF NOT EXISTS confirmations (      -- minted only by preview_order
     user_id     uuid NOT NULL REFERENCES users ON DELETE CASCADE,
     fingerprint text NOT NULL,                  -- hash of exactly what the user was shown
     total       integer NOT NULL,
-    stage       integer NOT NULL DEFAULT 1 CHECK (stage IN (1, 2)),  -- 2 = second "yes" above Rs 2,000
+    stage       integer NOT NULL DEFAULT 1 CHECK (stage IN (1, 2)),  -- 2 = second "yes" for an unusual order
     expires_at  timestamptz NOT NULL,
     used_at     timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now()

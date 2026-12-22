@@ -14,7 +14,7 @@ from datetime import datetime
 
 from .. import db
 from ..domain import nlu
-from ..domain.guardrails import HIGH_VALUE_LIMIT, violations
+from ..domain.guardrails import violations
 from ..domain.places import IST
 from ..services import carts, orders
 from ..services.users import Profile
@@ -206,7 +206,7 @@ async def _confirm(client, turn: Turn, pending: dict, emit: Emit) -> dict | None
         client, turn, "place_order", {"confirmation_id": pending["id"], "accept_over_budget": pending["over_budget"]}, emit
     )
     if ok and result["status"] == "NEEDS_SECOND_CONFIRMATION":
-        await _say(emit, f"Just checking, because this is above ₹{HIGH_VALUE_LIMIT:,}: ₹{turn.cart['total']:,} in total. Say **yes** once more and I'll place it.")
+        await _say(emit, f"Just checking, because {'; and '.join(result['second_confirmation_reasons'])}. Say **yes** once more and I'll place it.")
         await emit({"type": "ask_confirm"})
         return {"id": result["confirmation_id"], "over_budget": pending["over_budget"]}
     if ok:
@@ -394,7 +394,7 @@ def _preview_text(preview: dict) -> str:
     text = f"{lines} from **{cart['restaurant']}**: ₹{cart['total']:,}, about {cart['eta_minutes']} min to {preview['deliver_to']}."
     if cart["over_budget"]:
         text += f" That is ₹{cart['total'] - cart['budget']:,} over your usual ₹{cart['budget']:,}."
-    text += "".join(f" {w.replace(' Tell the user.', '')}" for w in cart["warnings"] if w.startswith("Menus do not"))
+    text += "".join(f" {w.replace(' Tell the user.', '')}" for w in cart["warnings"] if w.startswith(("Menus do not", "The same order")))
     return text + " Shall I place the order?"
 
 

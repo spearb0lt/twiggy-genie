@@ -28,7 +28,7 @@ function outcome(name: string, ok: boolean, r: any): string {
       return count ? `${count} item${count === 1 ? "" : "s"}, ${rupees(r.total)}` : "Cart is empty";
     }
     case "preview_order": return `${rupees(r.cart.total)}, needs your yes`;
-    case "place_order": return r.status === "PLACED" ? r.order.order_id : "Above ₹2,000, asking again";
+    case "place_order": return r.status === "PLACED" ? r.order.order_id : "Unusual order, asking again";
     default: return r.status ? String(r.status).replaceAll("_", " ").toLowerCase() : "";
   }
 }
@@ -47,7 +47,7 @@ function Trace({ events, live }: { events: GenieEvent[]; live?: boolean }) {
         return (
           <details key={s.id} className={end ? (end.ok ? "ok" : "no") : "running"}>
             <summary>
-              <span className="what">{TOOL_WORDS[s.name] ?? s.name}</span>
+              <span className="what">{end?.result?.status === "NEEDS_SECOND_CONFIRMATION" ? "Held the order" : TOOL_WORDS[s.name] ?? s.name}</span>
               <span className="how">{end ? outcome(s.name, end.ok, end.result) : "…"}</span>
               {end && <span className="ms">{end.ms} ms</span>}
             </summary>

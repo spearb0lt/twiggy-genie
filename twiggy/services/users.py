@@ -99,6 +99,21 @@ async def update_profile(user_id: str, raw: dict) -> Profile:
     return await load(user_id)
 
 
+async def set_location(user_id: str, lat: float, lng: float) -> None:
+    """Two decimals is about 1 km: enough to tell cities apart, too coarse to find a home."""
+    async with db.connect() as c:
+        await c.execute(
+            "INSERT INTO device_locations (user_id, lat, lng) VALUES ($1::uuid, $2, $3) "
+            "ON CONFLICT (user_id) DO UPDATE SET lat = $2, lng = $3, seen_at = now()",
+            user_id, round(lat, 2), round(lng, 2),
+        )  # fmt: skip
+
+
+async def forget_location(user_id: str) -> None:
+    async with db.connect() as c:
+        await c.execute("DELETE FROM device_locations WHERE user_id = $1::uuid", user_id)
+
+
 async def authenticate(email: str, password: str) -> str:
     async with db.connect() as c:
         row = await c.fetchrow("SELECT id::text, password_hash FROM users WHERE email = $1", email)

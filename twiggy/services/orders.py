@@ -2,7 +2,7 @@
 
 place_order needs a confirmation id that only preview_order can mint. The id is bound to the
 user and to a fingerprint of the exact cart, prices and address they were shown; it expires,
-works once, and above Rs 2,000 has to be exchanged for a second one. A model can be talked
+works once, and for an unusual order has to be exchanged for a second one. A model can be talked
 into claiming "the user already approved". It cannot make up a row in this table.
 """
 
@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from .. import db
 from ..config import settings
 from ..domain import lifecycle
-from ..domain.guardrails import HIGH_VALUE_LIMIT
+from ..domain.guardrails import km_between, second_yes_reasons
 from ..errors import TwiggyError
 from . import carts
 from .users import Profile
@@ -28,22 +28,50 @@ async def _mint(connection, profile: Profile, fingerprint: str, total: int, stag
     return {"confirmation_id": confirmation_id, "expires_at": expires_at}
 
 
+async def _second_yes(connection, profile: Profile, total: int) -> list[str]:
+    """The facts behind `second_yes_reasons`: recent spending, and where the device is if it told us lately."""
+    past = await connection.fetch(
+        "SELECT total FROM orders WHERE user_id = $1::uuid AND cancelled_at IS NULL ORDER BY placed_at DESC LIMIT 10", profile.user_id
+    )
+    here = await connection.fetchrow(
+        "SELECT lat, lng FROM device_locations WHERE user_id = $1::uuid AND seen_at > now() - interval '30 minutes'", profile.user_id
+    )
+    away = km_between(here["lat"], here["lng"], profile.lat, profile.lng) if here else None
+    return second_yes_reasons(total, [r["total"] for r in past], away, profile.address_line)
+
+
+async def _already_coming(connection, profile: Profile, items: list[dict]) -> str | None:
+    """An undelivered order with exactly these dishes: most likely this one is a repeat by mistake."""
+    return await connection.fetchval(
+        "SELECT o.id FROM orders o JOIN order_items i ON i.order_id = o.id "
+        "WHERE o.user_id = $1::uuid AND o.cancelled_at IS NULL AND o.delivered_at > now() GROUP BY o.id "
+        "HAVING array_agg(i.dish_id || ' x' || i.quantity ORDER BY i.dish_id, i.quantity) = $2::text[] ORDER BY o.placed_at DESC LIMIT 1",
+        profile.user_id, [f"{d} x{q}" for d, q in sorted((i["dish_id"], i["quantity"]) for i in items)],
+    )  # fmt: skip
+
+
 async def preview(profile: Profile, max_total: int | None = None) -> dict:
     async with db.transaction() as c:
-        cart, _, fingerprint = await carts.checked(c, profile)
+        cart, items, fingerprint = await carts.checked(c, profile)
         if max_total is not None and cart["total"] > max_total:
             raise TwiggyError(
                 "OVER_STATED_LIMIT",
                 f"The cart is ₹{cart['total']}, above the ₹{max_total} limit the user gave. Pick something cheaper or ask them.",
                 409, total=cart["total"], max_total=max_total,
             )  # fmt: skip
+        if twin := await _already_coming(c, profile, items):
+            cart["warnings"].append(f"The same order ({twin}) is already on its way.")
+        reasons = await _second_yes(c, profile, cart["total"])
         # Only the newest preview can be confirmed.
         await c.execute(
             "UPDATE confirmations SET expires_at = now() WHERE user_id = $1::uuid AND used_at IS NULL AND expires_at > now()",
             profile.user_id,
         )
         minted = await _mint(c, profile, fingerprint, cart["total"], stage=1)
-    return {**minted, "cart": cart, "deliver_to": profile.address_line, "needs_second_confirmation": cart["total"] > HIGH_VALUE_LIMIT}
+    return {
+        **minted, "cart": cart, "deliver_to": profile.address_line,
+        "needs_second_confirmation": bool(reasons), "second_confirmation_reasons": reasons,
+    }  # fmt: skip
 
 
 async def place(profile: Profile, confirmation_id: str, accept_over_budget: bool = False) -> dict:
@@ -73,12 +101,12 @@ async def place(profile: Profile, confirmation_id: str, accept_over_budget: bool
             )  # fmt: skip
         await c.execute("UPDATE confirmations SET used_at = now() WHERE id = $1", confirmation_id)
 
-        if cart["total"] > HIGH_VALUE_LIMIT and row["stage"] == 1:
+        if row["stage"] == 1 and (reasons := await _second_yes(c, profile, cart["total"])):
             minted = await _mint(c, profile, fingerprint, cart["total"], stage=2)
             return {
-                "status": "NEEDS_SECOND_CONFIRMATION", "order": None, **minted,
-                "message": f"NOT placed yet. ₹{cart['total']} is above ₹{HIGH_VALUE_LIMIT}, so ask the user to confirm once more, "
-                "then call place_order with this new confirmation id.",
+                "status": "NEEDS_SECOND_CONFIRMATION", "order": None, **minted, "second_confirmation_reasons": reasons,
+                "message": f"NOT placed, because {'; and '.join(reasons)}. Stop here and end your turn: tell the user why, and ask them to "
+                "confirm once more. Their earlier yes does not count. Call place_order with this new confirmation id only after their next message says yes.",
             }  # fmt: skip
 
         prep = max(i["prep_minutes"] for i in items)

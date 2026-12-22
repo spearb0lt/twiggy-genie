@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { call, get, post, rupees, type Cart, type Order, type Profile, type Restaurant } from "./api";
 import { ProfileForm, type Draft } from "./ProfileForm";
 import { DishCard, Icon, Modal, Photo } from "./ui";
+import { checkingLocation, setLocationCheck } from "./whereabouts";
 
 export const CUISINES: [string, string][] = [
   ["South Indian", "Idli Sambar"], ["North Indian", "Paneer Butter Masala"], ["Biryani", "Veg Dum Biryani"], ["Street Food", "Pani Puri"],
@@ -83,11 +84,24 @@ export function Orders({ onClose }: { onClose: () => void }) {
 
 export function Settings({ user, onClose, onUser }: { user: Profile; onClose: () => void; onUser: (u: Profile) => void }) {
   const [draft, setDraft] = useState<Draft>(user), [note, setNote] = useState("");
+  const [nearby, setNearby] = useState(checkingLocation), [locating, setLocating] = useState(false);
+  const toggleNearby = async (on: boolean) => {
+    setLocating(true);
+    const now = await setLocationCheck(on);
+    setLocating(false); setNearby(now);
+    setNote(on && !now ? "Your browser did not share a location, so this stays off." : "");
+  };
+  const logOut = async () => { if (nearby) await setLocationCheck(false); await post("/auth/logout").catch(() => {}); location.assign("/"); };
   const save = () => call<{ user: Profile }>("PUT", "/me", draft).then((r) => { onUser(r.user); setNote("Saved. These rules now apply to every order."); }).catch((e) => setNote(e.message));
   return (
     <Modal title="Your rules" note="checked on every order" onClose={onClose}>
       <ProfileForm value={draft} onChange={setDraft} />
-      <div className="confirm"><button className="btn" onClick={save}>Save</button><button className="btn quiet" onClick={() => post("/auth/logout").finally(() => location.assign("/"))}>Log out</button></div>
+      <label className="switch">
+        <input type="checkbox" checked={nearby} disabled={locating} onChange={(e) => toggleNearby(e.target.checked)} />
+        <span><b>Ask twice if I'm far from the delivery address</b>
+          <small>{locating ? "Asking your browser…" : "Uses this device's location, rounded to about 1 km, while Twiggy is open. It also covers orders from your connected assistants."}</small></span>
+      </label>
+      <div className="confirm"><button className="btn" onClick={save}>Save</button><button className="btn quiet" onClick={logOut}>Log out</button></div>
       {note && <p role="status">{note}</p>}
     </Modal>
   );

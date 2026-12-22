@@ -58,9 +58,11 @@ async def transaction():
 
 
 async def seed_if_empty() -> bool:
-    """A new deployment only needs a database URL: the first instance to start fills it."""
+    """A new deployment only needs a database URL: the first instance to start fills it.
+
+    The table checked is the newest one, so an older database gets the (idempotent) schema again too."""
     async with connect() as c:
-        if await c.fetchval("SELECT to_regclass('group_links')"):
+        if await c.fetchval("SELECT to_regclass('device_locations')"):
             return False
         await create_schema_and_seed(c)
     return True

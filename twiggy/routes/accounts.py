@@ -87,6 +87,24 @@ async def update_me(body: ProfileIn, user: User) -> dict:
     return {"user": (await users.update_profile(user.user_id, body.model_dump())).public()}
 
 
+class Location(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+@router.put("/me/location")
+async def share_location(body: Location, user: User) -> dict:
+    """Where this device is now. Only used to ask twice when an order goes somewhere far away."""
+    await users.set_location(user.user_id, body.lat, body.lng)
+    return {"ok": True}
+
+
+@router.delete("/me/location")
+async def forget_location(user: User) -> dict:
+    await users.forget_location(user.user_id)
+    return {"ok": True}
+
+
 @router.get("/places")
 async def places() -> dict:
     return CITIES
@@ -143,4 +161,5 @@ async def purge_expired() -> None:
     async with db.connect() as c:
         await c.execute("DELETE FROM access_tokens WHERE expires_at < now()")
         await c.execute("DELETE FROM oauth_grants WHERE expires_at < now()")
+        await c.execute("DELETE FROM device_locations WHERE seen_at < now() - interval '1 day'")
         await c.execute("DELETE FROM users WHERE kind IN ('eval', 'guest') AND created_at < now() - interval '30 days'")

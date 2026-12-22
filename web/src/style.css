@@ -329,6 +329,8 @@ section.wrap { padding-block: clamp(80px, 9vw, 136px) 0; }
 .modal header { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -28px; padding: 18px 18px 12px 28px; background: rgb(255 255 255 / .9); backdrop-filter: blur(14px); }
 .modal h2 { font-size: 31px; font-weight: 620; line-height: 1.05; letter-spacing: -.028em; } .modal h3, .card h3 { margin-top: 10px; font-size: 20px; font-weight: 620; }
 .stack, .profile-form { display: grid; gap: 16px; } .profile-form > .link { justify-self: start; font-size: 14px; }
+.switch { display: flex; gap: 12px; align-items: flex-start; margin: 18px 0; cursor: pointer; } .switch input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+.switch b { display: block; font-size: 15px; font-weight: 550; } .switch small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; opacity: .72; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 500; }
 .search { position: relative; display: block; } .search .ico { position: absolute; left: 18px; top: 17px; color: var(--soft); } .search input { min-height: 52px !important; margin: 0 !important; padding-left: 48px !important; border-radius: 99px !important; background: var(--field) !important; border-color: transparent !important; }
 .cuisines { display: flex; gap: 8px; flex: none; overflow-x: auto; margin-inline: -28px; padding: 2px 28px 6px; scrollbar-width: none; }

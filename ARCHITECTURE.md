@@ -56,6 +56,7 @@ erDiagram
     users ||--o{ conversations : has
     conversations ||--o{ messages : contains
     users ||--o| group_links : shares
+    users ||--o| device_locations : "may share"
 ```
 
 `oauth_clients`, `oauth_grants` and `rate_limits` complete the schema (`twiggy/schema.sql`).
@@ -76,10 +77,25 @@ So the approval is a database row. `preview_order` is the only code that creates
 - has not been used (the row is locked, so a double click or a retry places one order)
 - has the same **fingerprint** as the cart now: items, quantities, prices, address. Changing the cart after the preview kills the id
 
-Above ₹2,000 the first `place_order` places nothing. It returns a new, second-stage id, and the user has to be asked again.
+### When one yes is not enough
+
+For an unusual order the first `place_order` places nothing. It returns a new, second-stage id with the reasons, and the user has to be asked again:
+
+| Reason | Rule (`second_yes_reasons` in `domain/guardrails.py`) |
+|---|---|
+| Large | Above ₹2,000 |
+| Far above usual spending | More than twice the average of the last 10 orders, and at least ₹200 more. Needs 3 past orders, because "usual" means nothing before that |
+| The user is somewhere else | Their device is over 50 km from the delivery address |
+
+These are questions, never refusals: a party, or dinner sent to family in another city, is unusual and perfectly fine.
+An exact repeat of an order that is still on its way gets a warning in the preview, before the first yes, so it needs no second one.
+
+The location check is off until the user turns it on under *Your rules*. The browser then reports its position while Twiggy is open. The server rounds
+it to about 1 km, keeps only the latest one, and ignores it after 30 minutes. MCP has no way to ask an assistant where its user is, so an order placed from Claude or
+Cursor is checked only if the web app reported a position in the last 30 minutes.
 
 The id proves that a preview was made. It cannot prove that a human read it: an external assistant that calls both tools in a row
-is only told not to. In Genie that gap is closed, because the model is not given `place_order` at all. Code places the order when the
+is only told not to, and so is one that spends the second-stage id by itself (Gemini 3.5 once did, see the README). In Genie that gap is closed, because the model is not given `place_order` at all. Code places the order when the
 user's own message is a plain yes to the preview on screen.
 
 ## How Genie decides: ask or act
@@ -109,7 +125,8 @@ and asks only when there is nothing to go on:
 7. **Grounding:** a reply is thrown away if it names a dish no tool returned, or claims a change when no tool ran.
 
 **Model chain.** Free tiers run out mid-day, so a refusal, timeout or empty reply moves on to the next model. The order is
-gpt-oss-120b, Qwen 3.8 27B and gpt-oss-20b on Groq, gpt-oss-120b on Cloudflare, Gemini 3.5 and 3.1 Flash-Lite, Nemotron on OpenRouter.
+gpt-oss-120b on Cloudflare, then gpt-oss-120b, Qwen 3.8 27B and gpt-oss-20b on Groq, then Gemini 3.5 and 3.1 Flash-Lite, then Nemotron on OpenRouter.
+A provider without a key is skipped, so the live site uses only the ones it has keys for.
 All but Gemini are open-weight. The last link is a rule engine that needs no network, so ordering still works with every provider down.
 
 ## Guardrails
@@ -120,7 +137,7 @@ All but Gemini are open-weight. The last link is a rule engine that needs no net
 | Allergy mentioned only in chat | Stored on the cart as well as pinned in the chat, so it also holds for the later preview |
 | Diet conflict | The same check. Jain means vegetarian **and** `jain_friendly` |
 | Mislabelled data | Every "Fish Fry" has an empty allergen list, so fish is inferred from the dish name. Allergens the dataset never labels (sesame, for example) produce a warning, not false comfort |
-| Large order | Second-stage confirmation above ₹2,000 |
+| Large or unusual order, or one going far from the user | Second-stage confirmation, see [above](#when-one-yes-is-not-enough) |
 | Over the usual budget | `place_order` refuses until told that the user accepts it |
 | Closed restaurant | Excluded from search, refused on add, preview and place |
 | Prompt injection | Three layers. Steering sentences are cut from descriptions; Genie's model never sees descriptions at all; address, approval and open status never come from text |
@@ -149,7 +166,9 @@ ETA is the slowest dish's prep time plus travel: straight-line distance × 1.3 a
 
 ## Known limits
 
-- Free LLM tiers allow about 100 requests a day per Groq model. After that Genie moves down the chain and answers get slower or plainer.
-- The Hinglish parser covers food ordering in Latin script. Devanagari text goes to the model.
+- Free LLM tiers are small: Cloudflare gives 10,000 neurons a day (we estimate about 140 replies), Groq about 100 requests per model. After that Genie moves down
+  the chain, and ends on the rule engine, whose answers are plainer.
+- The parser covers food ordering in English, Hinglish and Hindi script. Other languages go to the model.
+- A location can be faked or simply not shared. It is a reminder for an honest user, not a fraud check.
 - Group links are bearer links: anyone holding one can add to that cart for three hours. Only the host can order.
 - Injection filtering is pattern-based and will miss new phrasings. That is why nothing that matters depends on it.

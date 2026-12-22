@@ -84,6 +84,50 @@ async def test_above_2000_asks_twice(new_user):
     assert (await user.mcp("place_order", confirmation_id=first["confirmation_id"]))["status"] == "PLACED"
 
 
+async def test_far_above_usual_spending_asks_twice(new_user):
+    user = await new_user()
+    for _ in range(3):  # a habit of ₹343 orders
+        preview = await order(user)
+        assert not preview["needs_second_confirmation"]
+        assert (await user.mcp("place_order", confirmation_id=preview["confirmation_id"]))["status"] == "PLACED"
+    assert not (await order(user, quantity=2))["needs_second_confirmation"]  # 686 is exactly twice
+    preview = await order(user)  # 1029 is three times
+    assert "usual ₹343" in preview["second_confirmation_reasons"][0]
+    first = await user.mcp("place_order", confirmation_id=preview["confirmation_id"])
+    assert first["status"] == "NEEDS_SECOND_CONFIRMATION" and "usual ₹343" in first["message"]
+    assert (await user.mcp("place_order", confirmation_id=first["confirmation_id"]))["status"] == "PLACED"
+
+
+async def test_ordering_to_a_city_you_are_not_in_asks_twice(new_user):
+    user = await new_user()  # delivers to Bengaluru
+    where = lambda lat, lng: user.api.put("/api/me/location", json={"lat": lat, "lng": lng}, headers=user.headers)  # noqa: E731
+    assert (await where(12.9512, 77.6034)).status_code == 200  # also in Bengaluru
+    assert not (await order(user))["needs_second_confirmation"]
+    await where(28.6139, 77.2090)  # Delhi
+    preview = await user.mcp("preview_order")
+    assert "km from this device" in preview["second_confirmation_reasons"][0]
+    assert (await user.mcp("place_order", confirmation_id=preview["confirmation_id"]))["status"] == "NEEDS_SECOND_CONFIRMATION"
+
+    async with db.connect() as c:  # an old location says nothing about now
+        row = await c.fetchrow("SELECT * FROM device_locations WHERE lat = 28.61 AND lng = 77.21 ORDER BY seen_at DESC LIMIT 1")
+        assert row  # stored rounded
+        await c.execute("UPDATE device_locations SET seen_at = now() - interval '31 minutes' WHERE user_id = $1", row["user_id"])
+    assert not (await user.mcp("preview_order"))["needs_second_confirmation"]
+    await where(28.6139, 77.2090)
+    await user.api.delete("/api/me/location", headers=user.headers)  # switched off
+    assert not (await user.mcp("preview_order"))["needs_second_confirmation"]
+
+
+async def test_a_repeat_of_an_order_on_its_way_is_pointed_out(new_user):
+    user = await new_user()
+    placed = await user.mcp("place_order", confirmation_id=(await order(user))["confirmation_id"])
+    order_id = placed["order"]["order_id"]
+    again = await order(user)
+    assert any(order_id in w and "already on its way" in w for w in again["cart"]["warnings"])
+    different = await order(user)  # two of them now
+    assert not any("already on its way" in w for w in different["cart"]["warnings"])
+
+
 async def test_budget_traps(new_user):
     user = await new_user(budget=300)
     preview = await order(user)

@@ -20,7 +20,7 @@ export type Cart = {
   restaurant_id: string | null; restaurant: string | null; items: CartItem[]; total: number; eta_minutes: number | null;
   budget: number | null; over_budget: boolean; avoiding_allergens: string[]; warnings: string[];
 };
-export type Preview = { confirmation_id: string; expires_at: string; cart: Cart; deliver_to: string; needs_second_confirmation: boolean };
+export type Preview = { confirmation_id: string; expires_at: string; cart: Cart; deliver_to: string; needs_second_confirmation: boolean; second_confirmation_reasons?: string[] };
 export type Order = {
   order_id: string; status: string; restaurant: string; items: { dish_id: string; name: string; quantity: number; unit_price: number }[];
   total: number; deliver_to: string; eta_minutes: number; timeline: { status: string; at: string; done: boolean }[];

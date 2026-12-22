@@ -90,7 +90,10 @@ class Preview(BaseModel):
     cart: Cart
     deliver_to: str
     needs_second_confirmation: bool = Field(
-        description="True above Rs 2,000. Once the user says yes, call place_order as usual: it returns a new id, and then you ask again"
+        description="True for an unusual order. Once the user says yes, call place_order as usual: it returns a new id, and then you ask again"
+    )
+    second_confirmation_reasons: list[str] = Field(
+        description="Why: above Rs 2,000, far above their usual spending, or delivered far from where they are now"
     )
 
 
@@ -127,4 +130,5 @@ class Placement(BaseModel):
     message: str
     order: Order | None = Field(description="Null until the order is really placed")
     confirmation_id: str | None = Field(description="New id to use after the user confirms a second time")
+    second_confirmation_reasons: list[str] = Field(default=[], description="Tell the user these when you ask again")
     expires_at: datetime | None

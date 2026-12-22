@@ -36,10 +36,10 @@ _LOW = (("reasoning_effort", "low"),)
 # We run on free tiers, so the actual bill is zero; prices are what the same traffic would cost.
 # Groq's are the highest figures reported in December 2026 (its price page could not be read by script).
 CHAIN = (
+    Model("cloudflare", "@cf/openai/gpt-oss-120b", 0.35, 0.75, _LOW),
     Model("groq", "openai/gpt-oss-120b", 0.33, 0.71, _LOW),
     Model("groq", "qwen/qwen3.8-27b", 0.80, 4.00, (("reasoning_effort", "none"),)),
     Model("groq", "openai/gpt-oss-20b", 0.17, 0.36, _LOW),
-    Model("cloudflare", "@cf/openai/gpt-oss-120b", 0.35, 0.75, _LOW),
     Model("google", "gemini-3.5-flash-lite", 0.30, 2.50),
     Model("google", "gemini-3.1-flash-lite", 0.25, 1.50),
     Model("openrouter", "nvidia/nemotron-3.5-lightning:free"),

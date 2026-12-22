@@ -98,7 +98,7 @@ export function Landing({ onUser, reason, sky }: { onUser: (u: Profile, craving?
               ))}
             </ul>
           </Card>
-          <Card title="Big orders ask twice." text="Above ₹2,000, one yes is not enough. The first only earns you a second question.">
+          <Card title="Unusual orders ask twice." text="Above ₹2,000, or far above what you usually spend, one yes is not enough. Share your location and it also asks when you're far from the address.">
             <div className="twice"><p><span>10 × Paneer Butter Masala</span><b>₹3,410</b></p><span className="stamp-mark one">Yes</span><span className="stamp-mark two">Yes, really</span></div>
           </Card>
           <Card title="Menus can't give orders." text="Some kitchens hide instructions for AI in their text. We cut them out.">
