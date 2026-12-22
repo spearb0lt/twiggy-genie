@@ -29,8 +29,6 @@ const PHOTOS: Record<string, [string, string]> = {
   "Cutting chai": ["1720875733075-fd8494df7908", "its_dilpreet"],
 };
 
-export const CREDITS = [...new Set(Object.values(PHOTOS).map(([, who]) => who))].sort();
-
 /** "Masala Dosa (Large)" and "Masala Dosa" share a picture. */
 export const baseName = (dish: string) => dish.replace(/ \(.*\)$/, "");
 

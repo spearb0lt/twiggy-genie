@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,7 +10,7 @@ from twiggy.db import ROOT
 from twiggy.domain import lifecycle, nlu
 from twiggy.domain.guardrails import normalise_allergens, violations
 from twiggy.domain.untrusted import clean_description
-from twiggy.genie import policy
+from twiggy.genie import policy, rules
 from twiggy.genie.grounding import invented_dishes
 
 
@@ -138,3 +139,12 @@ def test_a_model_may_not_ask_what_the_policy_already_settled():
     assert policy.is_needless_question("Which one would you like?", nlu.parse("masala dosa please"), True, found)
     assert not policy.is_needless_question("Which one?", nlu.parse("what masala dosas are there"), True, found)
     assert not policy.is_needless_question("Which one?", nlu.parse("something spicy"), True, found)
+
+
+def test_rules_search_wider_when_a_model_stopped_after_narrow_searches():
+    nothing = {"restaurants": [], "did_you_mean": [], "closed": [], "held_back_for_safety": {"contains peanut": 3}, "exact_match": False, "city": "Pune"}
+    narrow = [("search_restaurants", {"query": q, "avoid_allergens": ["peanut"]}, True, nothing) for q in ("lemon rice", "jain lemon rice")]
+    turn = SimpleNamespace(slots=nlu.parse("wait, I can't have peanuts"), cart={"items": []}, steps=narrow, dropped=True, pins=policy.Pins())
+    assert rules.respond(turn).tool_calls[0].arguments == {"sort_by": "best"}
+    turn.steps = [*narrow, ("search_restaurants", {"query": "jain", "sort_by": "best"}, True, nothing)]
+    assert "contains peanut" in rules.respond(turn).text  # searched everything: say so, do not loop

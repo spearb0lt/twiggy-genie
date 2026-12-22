@@ -154,8 +154,3 @@ AI wrote a large part of this project, so here is where.
 | Interface | Claude designed and built it, using two websites the author picked as references |
 | Testing | Claude wrote and ran the tests and evals, and fixed what they found |
 | In the product | Genie uses hosted LLMs at run time: gpt-oss-120b and 20b, Qwen 3.8 27B, Gemini Flash-Lite, Nemotron, and Whisper for voice |
-
-## Credits
-
-Dish photos are from [Unsplash](https://unsplash.com/license) and load from its servers. They illustrate a dish and do not show a particular kitchen's food. Photographers are
-listed in the app's footer and in `web/src/photos.ts`. Fonts, all under the SIL Open Font License: Anek (Ek Type), Geist (Vercel) and Kalam (Indian Type Foundry).

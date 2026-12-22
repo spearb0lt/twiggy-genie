@@ -222,7 +222,6 @@ section.wrap { padding-block: clamp(80px, 9vw, 136px) 0; }
 .foot nav { display: flex; flex-wrap: wrap; align-items: baseline; }
 .foot nav a { padding: 10px 14px; font-weight: 500; text-decoration: none; }
 .foot nav > :hover { text-decoration: underline; }
-.foot details { grid-column: 1 / -1; font-size: 13px; color: var(--soft); } .foot summary { cursor: pointer; }
 .wordmark { grid-column: 1 / -1; height: .68em; margin-top: 10px; overflow: hidden; text-align: center; font: 700 clamp(100px, 29vw, 385px)/.86 var(--display); letter-spacing: -.05em; color: transparent; background: linear-gradient(#dcdbe2, #f7f7f9 80%); background-clip: text; -webkit-background-clip: text; user-select: none; }
 
 /* The app: a window on the sky */

@@ -128,7 +128,8 @@ def _after(turn, name: str, arguments: dict, ok: bool, result: dict) -> Reply:
             names = ", ".join(f"**{d['name']}** (₹{d['price']}, {r['name']})" for r, d in dishes[:3])
             why = "" if turn.dropped else f"{_why_nothing(turn)} "
             return _say(f"{why}Here is what is safe for you: {names}. Shall I add one?")
-        if first_search and not result["did_you_mean"]:
+        # A model may have searched before its quota ran out, so look at what was searched, not how often.
+        if not result["did_you_mean"] and not any(step[0] == "search_restaurants" and _is_broad(step[1]) for step in turn.steps):
             return _call("search_restaurants", sort_by="best")
         return _say(_why_nothing(turn))
     if name == "get_menu":
@@ -145,6 +146,11 @@ def _after(turn, name: str, arguments: dict, ok: bool, result: dict) -> Reply:
     if name == "cancel_order":
         return _say(f"Done. Order {result['order_id']} is cancelled.")
     return _say("Removed. Your cart is empty now.")  # any other cart change is previewed by the agent loop
+
+
+def _is_broad(search: dict) -> bool:
+    words = [w for w in (search.get("query") or "").lower().split() if w != "jain"]  # "jain" is added to every search
+    return not words and not any(search.get(k) is not None for k in ("cuisine", "min_spice", "max_spice", "max_eta_minutes"))
 
 
 def _why_nothing(turn) -> str:

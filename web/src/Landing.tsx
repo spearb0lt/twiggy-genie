@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ALLERGENS, get, label, post, type Diet, type Profile } from "./api";
 import { Demo } from "./Demo";
 import { CUISINES, useCopy } from "./Panels";
-import { CREDITS, photoUrl } from "./photos";
+import { photoUrl } from "./photos";
 import { EMPTY, ProfileForm, type Draft } from "./ProfileForm";
 import { hourInIndia, Sky, type SkyName } from "./Sky";
 import { Icon, Logo, Modal, Photo, Postmark, Scooter, VegMark } from "./ui";
@@ -126,7 +126,6 @@ export function Landing({ onUser, reason, sky }: { onUser: (u: Profile, craving?
       <footer className="foot">
         <div><Logo /><p>A demo built for the India AI Open. Restaurants, riders and bills are simulated.</p></div>
         <nav><a href="https://github.com/spearb0lt/twiggy-genie">Source code</a><a href="https://github.com/spearb0lt/twiggy-genie/blob/main/ARCHITECTURE.md">How it works</a><button className="plain" onClick={() => setAuth("login")}>Demo login</button></nav>
-        <details><summary>Photo credits</summary><p>Photos are illustrative, from Unsplash, by {CREDITS.map((c, i) => <span key={c}>{i > 0 && ", "}<a href={`https://unsplash.com/@${c}`}>{c}</a></span>)}.</p></details>
         <span className="wordmark" aria-hidden="true">Twiggy</span>
       </footer>
 
