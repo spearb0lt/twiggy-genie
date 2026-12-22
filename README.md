@@ -143,14 +143,27 @@ The sky in the app follows the time in India. Add `?sky=dawn`, `day`, `dusk` or 
 
 **Not included:** payments, real riders, live menu changes.
 
-## AI usage log
+## How I built this, and where AI was used
 
-AI wrote a large part of this project, so here is where.
+I directed this project and Claude Code (Claude Opus) was my engineer. I set the constraints, asked for experiments before any method was picked, and decided what the product should
+look like. Within that, Claude proposed the architecture, ran the experiments and wrote most of the code.
+
+**What I decided**
+
+| Decision | What it led to |
+|---|---|
+| It has to run on free tiers, on Vercel | One Python service with Postgres, no paid parts, and a rule engine that keeps ordering alive when free model quotas run out |
+| Open-source models first, hosted APIs only where needed | gpt-oss-120b leads the model chain, followed by other open-weight models. Gemini Flash-Lite is a fallback |
+| Experiment before choosing a method | A throwaway Vercel deployment, model trials on free tiers, and a study of the dataset's traps came before the design |
+| The first interface looked generic, so I rejected it | A full redesign based on two websites I picked, [Bermudes](https://bermudescitadel.com/) and [WeekendSync](https://weekendsync.org/) |
+| Production runs on my Cloudflare key only | The live site uses gpt-oss-120b on Cloudflare, then the rule engine |
+
+**What AI did**
 
 | Area | How AI was used |
 |---|---|
-| Coding | Claude Code (Claude Opus) wrote most of the backend, frontend, tests and these documents from the hackathon brief |
-| Design choices | Proposed by Claude and settled by experiment: a throwaway Vercel deployment, model trials on free tiers, a study of the dataset's traps |
-| Interface | Claude designed and built it, using two websites the author picked as references |
+| Architecture | Claude proposed it from the brief and my constraints, and settled open questions with the experiments above |
+| Coding | Claude wrote most of the backend, frontend, tests and these documents |
+| Interface | Claude designed and built it from my references |
 | Testing | Claude wrote and ran the tests and evals, and fixed what they found |
-| In the product | Genie uses hosted LLMs at run time: gpt-oss-120b and 20b, Qwen 3.8 27B, Gemini Flash-Lite, Nemotron, and Whisper for voice |
+| In the product | Genie calls hosted LLMs at run time: gpt-oss-120b and 20b, Qwen 3.8 27B, Gemini Flash-Lite and Nemotron, plus Whisper for voice |
